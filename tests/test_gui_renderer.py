@@ -342,14 +342,14 @@ def test_to_canvas_maps_window_to_canvas_coordinates(renderer):
 
 def test_present_letterboxes_and_records_scale(renderer, monkeypatch):
     monkeypatch.setattr("system.gui.renderer.pygame.display.flip", lambda: None)
-    # A tall window relative to the 1200x800 canvas: width is the limit.
-    renderer._window = pygame.Surface((600, 800))
+    # A tall window relative to the canvas: width is the limit.
+    renderer._window = pygame.Surface((c.WINDOW_WIDTH // 2, c.WINDOW_HEIGHT))
 
     renderer._present()
 
     assert renderer._canvas_scale == pytest.approx(0.5)
-    # Scaled canvas is 600x400, centered vertically in the 800-tall window.
-    assert renderer._canvas_offset == (0, 200)
+    # The half-height canvas is centered vertically in the window.
+    assert renderer._canvas_offset == (0, c.WINDOW_HEIGHT // 4)
 
 
 def test_toggle_fullscreen_round_trips(renderer, monkeypatch):
@@ -375,9 +375,7 @@ def test_toggle_fullscreen_round_trips(renderer, monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-def test_fonts_load_and_render_with_fallback_list(renderer):
-    # Every font slot loads (falling back to pygame's bundled default if none
-    # of the preferred system fonts exist) and renders visible text.
+def test_bundled_fonts_load_and_render(renderer):
     fonts = renderer.fonts
     for font in (
         fonts.announcement,
@@ -782,7 +780,7 @@ def test_deal_target_returns_seat_hand_positions(renderer):
     assert renderer.table_view._deal_target(c.RIGHT) == c.SEAT_HAND_CENTER[c.RIGHT]
 
     bottom_x, bottom_y = renderer.table_view._deal_target(c.BOTTOM)
-    assert bottom_x == c.WINDOW_WIDTH // 2
+    assert bottom_x == c.TABLE_CENTER_X
 
 
 def test_draw_does_not_crash_during_dealing_animation(renderer):

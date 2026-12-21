@@ -1,61 +1,131 @@
-"""Drawing helpers for individual cards. Pure presentation - no game logic."""
+"""Draws the Bavarian deck. Pure presentation - no game logic.
+
+As on real cards, the Ober carries its suit symbol at the top and the Unter
+at the bottom; number cards show as many symbols as their number.
+"""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from functools import lru_cache
 
 import pygame
 
+from card_classes.Cards import Card, Color, Type
 from system.gui import constants as c
-from system.gui.suit_images import get_suit_image
+from system.gui.images import suit_image
+from system.gui.painter import Painter
 
-if TYPE_CHECKING:
-    from card_classes.Cards import Card
+S = c.RENDER_SCALE
+
+_COLUMNS = (0.3, 0.7)
+
+
+def _columns(*rows: float) -> list[tuple[float, float]]:
+    return [(x, y) for y in rows for x in _COLUMNS]
+
+
+# Symbol positions of the number cards as fractions of the card size
+_PIPS: dict[Type, list[tuple[float, float]]] = {
+    Type.SEVEN: _columns(0.32, 0.52, 0.72) + [(0.5, 0.42)],
+    Type.EIGHT: _columns(0.32, 0.52, 0.72) + [(0.5, 0.42), (0.5, 0.62)],
+    Type.NINE: _columns(0.3, 0.443, 0.587, 0.73) + [(0.5, 0.515)],
+    Type.TEN: _columns(0.3, 0.443, 0.587, 0.73) + [(0.5, 0.37), (0.5, 0.66)],
+}
+
+
+@lru_cache(maxsize=512)
+def _face(
+    color: Color, card_type: Type, size: tuple[int, int], dim: bool, angle: int, fonts: c.Fonts
+) -> pygame.Surface:
+    width, height = size
+    surface = pygame.Surface((width * S, height * S), pygame.SRCALPHA)
+    paint = Painter(surface)
+    full = pygame.Rect(0, 0, width, height)
+    paint.rect(c.CARD_FACE, full, radius=8)
+    paint.rect(c.CARD_EDGE, full, radius=8, width=1)
+
+    ink = c.SUIT_COLORS[color]
+    center_x = width / 2
+    if card_type in _PIPS:
+        pip = suit_image(color, round(width * 0.21))
+        for x, y in _PIPS[card_type]:
+            paint.image(pip, (x * width, y * height))
+    elif card_type is Type.SAU:
+        paint.image(suit_image(color, round(width * 0.68)), (center_x, height * 0.53))
+    else:
+        letter = fonts.card_letter.render(card_type.display_name[0], True, ink)
+        letter = pygame.transform.smoothscale_by(letter, width / c.HAND_CARD_SIZE[0])
+        symbol = suit_image(color, round(width * 0.34))
+        letter_y, symbol_y = {
+            Type.OBER: (0.68, 0.35),
+            Type.UNTER: (0.41, 0.77),
+            Type.KOENIG: (0.47, None),
+        }[card_type]
+        paint.image(letter, (center_x, height * letter_y))
+        if symbol_y is not None:
+            paint.image(symbol, (center_x, height * symbol_y))
+        else:
+            small = suit_image(color, round(width * 0.24))
+            for x in (0.28, 0.72):
+                paint.image(small, (x * width, height * 0.78))
+
+    # Name in the corner, repeated upside down where the picture leaves room.
+    is_number = card_type in (Type.SEVEN, Type.EIGHT, Type.NINE, Type.TEN)
+    font = fonts.card_type if is_number else fonts.card_type_small
+    index = font.render(card_type.display_name, True, ink)
+    if width < c.HAND_CARD_SIZE[0]:
+        index = pygame.transform.smoothscale_by(index, width / c.HAND_CARD_SIZE[0])
+    surface.blit(index, (8 * S, 2 * S))
+    if is_number or card_type is Type.SAU:
+        flipped = pygame.transform.rotate(index, 180)
+        surface.blit(flipped, flipped.get_rect(bottomright=((width - 8) * S, (height - 2) * S)))
+
+    if dim:
+        surface.fill((138, 130, 124, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    return pygame.transform.rotozoom(surface, angle, 1) if angle else surface
+
+
+@lru_cache(maxsize=512)
+def _back(size: tuple[int, int], angle: int) -> pygame.Surface:
+    """White and blue Bavarian lozenges."""
+
+    width, height = size[0] * S, size[1] * S
+    surface = pygame.Surface((width, height), pygame.SRCALPHA)
+    pygame.draw.rect(surface, c.CARD_FACE, surface.get_rect(), border_radius=5 * S)
+    inner = surface.get_rect().inflate(-6 * S, -6 * S)
+    pattern = pygame.Surface(inner.size)
+    pattern.fill(c.CARD_FACE)
+    step_x, step_y = inner.width / 4, inner.height / 5
+    for row in range(7):
+        for column in range(5):
+            x, y = column * step_x, row * step_y
+            pygame.draw.polygon(
+                pattern,
+                c.BAVARIAN_BLUE,
+                [
+                    (x, y - step_y / 2),
+                    (x + step_x / 2, y),
+                    (x, y + step_y / 2),
+                    (x - step_x / 2, y),
+                ],
+            )
+    surface.blit(pattern, inner)
+    pygame.draw.rect(surface, c.CARD_EDGE, surface.get_rect(), S, border_radius=5 * S)
+    return pygame.transform.rotozoom(surface, angle, 1) if angle else surface
 
 
 def draw_card_face(
-    surface: pygame.Surface,
+    paint: Painter,
     rect: pygame.Rect,
     card: Card,
     fonts: c.Fonts,
     dim: bool = False,
+    angle: int = 0,
 ) -> None:
-    """Draws the face of a card showing its color and type."""
-
-    bg = c.CARD_BG_DIM if dim else c.CARD_BG
-    pygame.draw.rect(surface, bg, rect, border_radius=10)
-    pygame.draw.rect(surface, c.CARD_BORDER, rect, width=2, border_radius=10)
-
-    bar_color = c.TEXT_DIM if dim else c.SUIT_COLORS[card.card_color]
-    bar_rect = pygame.Rect(rect.x + 3, rect.y + 3, rect.width - 6, 12)
-    pygame.draw.rect(surface, bar_color, bar_rect, border_radius=6)
-
-    text_color = c.TEXT_DIM if dim else c.TEXT_DARK
-
-    type_surf = fonts.card_type.render(card.card_type.display_name, True, text_color)
-    surface.blit(type_surf, type_surf.get_rect(center=(rect.centerx, rect.centery - 6)))
-
-    symbol = get_suit_image(card.card_color, height=24, dim=dim)
-    surface.blit(symbol, symbol.get_rect(center=(rect.centerx, rect.centery + 22)))
+    paint.shadow(rect, angle)
+    image = _face(card.card_color, card.card_type, rect.size, dim, angle, fonts)
+    paint.image(image, rect.center)
 
 
-def draw_card_back(surface: pygame.Surface, rect: pygame.Rect) -> None:
-    """Draws the back of a card (used for the bots' hidden hands)."""
-
-    pygame.draw.rect(surface, c.CARD_BACK_BG, rect, border_radius=10)
-    pygame.draw.rect(surface, c.CARD_BORDER, rect, width=2, border_radius=10)
-
-    cx, cy = rect.center
-    half_w, half_h = rect.width // 2 - 10, rect.height // 2 - 14
-    if half_w > 0 and half_h > 0:
-        pygame.draw.polygon(
-            surface,
-            c.CARD_BACK_PATTERN,
-            [
-                (cx, cy - half_h),
-                (cx + half_w, cy),
-                (cx, cy + half_h),
-                (cx - half_w, cy),
-            ],
-            width=3,
-        )
+def draw_card_back(paint: Painter, center: tuple[float, float], angle: int = 0) -> None:
+    paint.image(_back(c.BACK_CARD_SIZE, angle), center)

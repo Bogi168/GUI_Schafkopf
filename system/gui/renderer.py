@@ -78,12 +78,14 @@ class GUIRenderer(Renderer):
     def __init__(self) -> None:
         pygame.init()
         # The real OS window can be freely resized or made fullscreen; the
-        # table is always drawn onto a fixed-size logical canvas and then
+        # table is always drawn onto a fixed-size canvas and then
         # scaled to fit, so the whole absolute layout stays valid at any size.
         self._window = pygame.display.set_mode(
             (c.WINDOW_WIDTH, c.WINDOW_HEIGHT), pygame.RESIZABLE
         )
-        self.canvas = pygame.Surface((c.WINDOW_WIDTH, c.WINDOW_HEIGHT))
+        self.canvas = pygame.Surface(
+            (c.WINDOW_WIDTH * c.RENDER_SCALE, c.WINDOW_HEIGHT * c.RENDER_SCALE)
+        ).convert()
         pygame.display.set_caption("Schafkopf")
         self.clock = pygame.time.Clock()
         self.fonts = c.Fonts()

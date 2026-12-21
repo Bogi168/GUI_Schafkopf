@@ -1,149 +1,134 @@
-"""Layout constants, colors and fonts for the pygame GUI.
+"""Layout, palette and fonts of the pygame GUI.
 
-Pure presentation data - no game logic lives here.
+Pure presentation data - no game logic lives here. The scene is a dark oak
+inn table seen from above; everything written down sits on a chalk slate.
+All coordinates are logical units on a WINDOW_WIDTH x WINDOW_HEIGHT canvas;
+`painter.Painter` multiplies them by RENDER_SCALE when drawing.
 """
 
 from __future__ import annotations
+
+import os
 
 import pygame
 
 from card_classes.Cards import Color
 
-WINDOW_WIDTH = 1200
+WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 800
-FPS = 30
+FPS = 60
+
+# The canvas is drawn at twice its logical size and scaled down to the
+# window, which smooths all edges and keeps large windows sharp.
+RENDER_SCALE = 2
 
 # Seat indices: 0 = bottom (human), 1 = left, 2 = top, 3 = right
 BOTTOM, LEFT, TOP, RIGHT = 0, 1, 2, 3
 
-CENTER = (600, 380)
+# The playing area is everything left of the slate.
+TABLE_CENTER_X = 500
+CENTER = (TABLE_CENTER_X, 352)
 
 # Card sizes (width, height)
-HAND_CARD_SIZE = (90, 130)
-CENTER_CARD_SIZE = (74, 108)
-BACK_CARD_SIZE = (60, 86)
+HAND_CARD_SIZE = (108, 166)
+CENTER_CARD_SIZE = (88, 136)
+BACK_CARD_SIZE = (46, 70)
 
-# Offsets of played cards relative to CENTER, keyed by seat
+HAND_TOP = 612
+HAND_GAP = 8
+HAND_MAX_WIDTH = 960
+HAND_HOVER_LIFT = 16
+# Cards that may not be played sink a little, so the legal ones stand out.
+HAND_ILLEGAL_DROP = 14
+
+# Offsets of played cards relative to CENTER and their slight tilt, by seat
 CENTER_CARD_OFFSETS = {
-    BOTTOM: (0, 85),
-    LEFT: (-95, 0),
-    TOP: (0, -85),
-    RIGHT: (95, 0),
+    BOTTOM: (0, 73),
+    LEFT: (-104, 0),
+    TOP: (0, -73),
+    RIGHT: (104, 0),
 }
+CENTER_CARD_TILT = {BOTTOM: 2, LEFT: -3, TOP: -2, RIGHT: 4}
 
-# Avatar positions and name label positions for the bot seats
-AVATAR_SIZE = 96
-SEAT_AVATAR_POS = {
-    LEFT: (90, 205),
-    TOP: (600, 70),
-    RIGHT: (1110, 205),
-}
+# Bots: a beer coaster with their portrait, their hidden cards fanned out
+# from beneath it towards the middle of the table.
+COASTER_RADIUS = 50
+SEAT_AVATAR_POS = {LEFT: (92, 300), TOP: (TABLE_CENTER_X, 70), RIGHT: (908, 300)}
+SEAT_FAN_DIRECTION = {LEFT: 0, TOP: 90, RIGHT: 180}
+FAN_RADIUS = 78
+FAN_STEP = 12
 SEAT_NAME_POS = {
-    BOTTOM: (600, 595),
-    LEFT: (90, 265),
-    TOP: (600, 130),
-    RIGHT: (1110, 265),
+    BOTTOM: (30, 572),
+    LEFT: (92, 372),
+    TOP: (TABLE_CENTER_X + 64, 44),
+    RIGHT: (908, 372),
 }
-SEAT_HAND_CENTER = {
-    LEFT: (90, 410),
-    TOP: (600, 188),
-    RIGHT: (1110, 410),
-}
+SEAT_HAND_CENTER = {LEFT: (170, 300), TOP: (TABLE_CENTER_X, 148), RIGHT: (830, 300)}
 
-# Hand-of-cards layout direction per seat. Left/right bots fan their hidden
-# cards vertically so the fan stays on-screen near the table edges; the top
-# bot fans horizontally like the human player.
-HORIZONTAL = "horizontal"
-VERTICAL = "vertical"
-SEAT_HAND_ORIENTATION = {
-    LEFT: VERTICAL,
-    TOP: HORIZONTAL,
-    RIGHT: VERTICAL,
-}
+# The slate on the right: current game, balances and the two buttons
+SLATE_RECT = pygame.Rect(1008, 20, 252, 760)
+PREVIOUS_ROUND_BUTTON_RECT = pygame.Rect(1032, 654, 204, 46)
+MENU_BUTTON_RECT = pygame.Rect(1032, 712, 204, 46)
 
-# Toggle button for viewing the cards played in the previous round
-PREVIOUS_ROUND_BUTTON_RECT = pygame.Rect(30, WINDOW_HEIGHT - 74, 170, 44)
-
-# In-game menu button (top-right corner)
-MENU_BUTTON_RECT = pygame.Rect(WINDOW_WIDTH - 140, 30, 110, 40)
-
-# Stakes that can be set on the pre-game settings screen: (label, step).
-STAKE_FIELDS = (("Base", 5), ("Call", 5), ("Alone", 5))
+# Stakes on the pre-game screen: (label, step, what the stake is for)
+STAKE_FIELDS = (
+    ("Base", 5, "Schneider, Schwarz and each runner"),
+    ("Call", 5, "Sauspiel"),
+    ("Alone", 5, "Wenz, Solo, Hochzeit, Ramsch"),
+)
 STAKE_MIN = 5
 STAKE_MAX = 500
 
-# Colors
-TABLE_GREEN = (21, 88, 54)
-TABLE_GREEN_DARK = (15, 68, 42)
-CARD_BG = (250, 247, 234)
-CARD_BG_DIM = (165, 165, 155)
-CARD_BORDER = (30, 30, 30)
-CARD_BACK_BG = (32, 58, 110)
-CARD_BACK_PATTERN = (76, 110, 180)
-TEXT_DARK = (25, 25, 25)
-TEXT_DIM = (110, 110, 100)
-TEXT_LIGHT = (245, 245, 245)
+# Palette
+OAK = (84, 52, 33)
+OAK_DARK = (45, 27, 17)
+SLATE = (43, 52, 54)
+SLATE_FRAME = (178, 132, 82)
+CHALK = (238, 240, 230)
+CHALK_DIM = (164, 175, 172)
+CHALK_YELLOW = (246, 211, 101)
+CHALK_RED = (244, 158, 142)
+CHALK_GREEN = (163, 214, 150)
+BAVARIAN_BLUE = (32, 113, 176)
+CARD_FACE = (252, 252, 248)
+CARD_EDGE = (60, 48, 40)
+TEXT_DARK = (35, 30, 28)
 WHITE = (255, 255, 255)
 BLACK = (0, 0, 0)
-HIGHLIGHT = (255, 215, 0)
 
-# Whose-turn indicator: a pulsing ring around the seat currently to act.
-# A cyan distinct from the gold HIGHLIGHT used for the trick winner, so the
-# two never read as the same thing.
-TURN_HIGHLIGHT = (95, 205, 255)
-TURN_HIGHLIGHT_DIM = (35, 95, 135)
-
-# Affordance for the human's own legal cards while it is their turn: a gold
-# outline marks every playable card; the card under the mouse lifts up.
-LEGAL_CARD_HIGHLIGHT = (255, 215, 0)
-HAND_HOVER_LIFT = 20
-
-# "Lamp" indicator shown next to a bot's avatar while it decides whether to
-# choose the game. LAMP_GREEN is a brighter, bluer green than TABLE_GREEN so
-# it stands out against the table.
-LAMP_RADIUS = 9
-LAMP_BLUE = (60, 140, 230)
-LAMP_GREEN = (70, 220, 110)
-LAMP_RED = (220, 70, 70)
-OVERLAY_COLOR = (0, 0, 0)
-OVERLAY_ALPHA = 170
-PANEL_BG = (250, 250, 248)
-PANEL_BORDER = (40, 40, 40)
-
-# Game-result panel accents
-RESULT_WIN_BG = (205, 235, 210)
-RESULT_NEUTRAL_BG = (231, 231, 226)
-RESULT_ROW_ALT_BG = (242, 242, 237)
-RESULT_WINNER_BG = (255, 244, 200)
-BUTTON_BG = (60, 120, 170)
-BUTTON_HOVER_BG = (94, 158, 209)
-BUTTON_DISABLED_BG = (150, 150, 150)
-BUTTON_TEXT = (255, 255, 255)
-
-SUIT_COLORS: dict[Color, tuple[int, int, int]] = {
-    Color.EICHEL: (139, 94, 46),
-    Color.GRUEN: (43, 130, 70),
-    Color.HERZ: (190, 50, 50),
-    Color.SCHELLEN: (205, 155, 30),
+LAMP_COLORS = {
+    "pending": BAVARIAN_BLUE,
+    "yes": (58, 135, 62),
+    "no": (184, 48, 40),
 }
 
+SUIT_COLORS: dict[Color, tuple[int, int, int]] = {
+    Color.EICHEL: (122, 74, 30),
+    Color.GRUEN: (34, 104, 52),
+    Color.HERZ: (190, 32, 38),
+    Color.SCHELLEN: (168, 112, 8),
+}
 
-# Font preference list, tried in order. pygame.font.SysFont falls back to its
-# bundled default font (freesansbold.ttf, shipped with pygame) when none of
-# these are installed, so text always renders the same regardless of which
-# system fonts a machine happens to have - no silent reliance on "arial".
-FONT_NAMES = "arial,helvetica,liberationsans,dejavusans,freesans,sans"
+_FONT_DIR = os.path.join(os.path.dirname(__file__), "assets", "fonts")
+
+
+def _font(name: str, size: int) -> pygame.font.Font:
+    return pygame.font.Font(os.path.join(_FONT_DIR, f"{name}.ttf"), size * RENDER_SCALE)
 
 
 class Fonts:
-    """Holds the fonts used by the GUI. Must be created after pygame.font.init()."""
+    """The bundled fonts, at canvas resolution. Create after pygame.font.init()."""
 
     def __init__(self) -> None:
-        self.announcement = pygame.font.SysFont(FONT_NAMES, 46, bold=True)
-        self.title = pygame.font.SysFont(FONT_NAMES, 34, bold=True)
-        self.heading = pygame.font.SysFont(FONT_NAMES, 24, bold=True)
-        self.body = pygame.font.SysFont(FONT_NAMES, 20)
-        self.small = pygame.font.SysFont(FONT_NAMES, 15)
-        self.card_type = pygame.font.SysFont(FONT_NAMES, 18, bold=True)
-        self.button = pygame.font.SysFont(FONT_NAMES, 19, bold=True)
-        self.name = pygame.font.SysFont(FONT_NAMES, 19, bold=True)
+        gothic, bold, regular = "GrenzeGotisch-SemiBold", "Grenze-SemiBold", "Grenze-Regular"
+        self.hero = _font(gothic, 132)
+        self.card_letter = _font(gothic, 78)
+        self.announcement = _font(gothic, 44)
+        self.title = _font(gothic, 38)
+        self.card_type = _font(gothic, 27)
+        self.card_type_small = _font(gothic, 22)
+        self.heading = _font(bold, 25)
+        self.name = _font(bold, 22)
+        self.button = _font(bold, 21)
+        self.body = _font(regular, 21)
+        self.small = _font(regular, 18)

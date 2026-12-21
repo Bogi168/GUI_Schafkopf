@@ -1,4 +1,4 @@
-"""Small reusable UI widgets for the pygame GUI. Pure presentation - no game logic."""
+"""Chalk-drawn controls for the slates. Pure presentation - no game logic."""
 
 from __future__ import annotations
 
@@ -8,44 +8,59 @@ from typing import Any
 import pygame
 
 from system.gui import constants as c
+from system.gui.painter import Painter, text_width
 
 
 @dataclass
 class Button:
-    """A clickable rectangular button with a text label or an image."""
+    """A clickable chalk box with a label and optionally an image before it."""
 
     rect: pygame.Rect
     label: str
     value: Any = None
     enabled: bool = True
     image: pygame.Surface | None = None
+    primary: bool = False
 
-    def draw(self, surface: pygame.Surface, fonts: c.Fonts, mouse_pos: tuple[int, int]) -> None:
+    def draw(self, paint: Painter, fonts: c.Fonts, mouse_pos: tuple[int, int]) -> None:
+        hovered = self.enabled and self.rect.collidepoint(mouse_pos)
+        accent = c.CHALK_YELLOW if self.primary else c.CHALK
         if not self.enabled:
-            bg = c.BUTTON_DISABLED_BG
-        elif self.rect.collidepoint(mouse_pos):
-            bg = c.BUTTON_HOVER_BG
+            text_color = c.CHALK_DIM
+            paint.rect(c.CHALK_DIM, self.rect, radius=6, width=1)
+        elif self.primary or hovered:
+            text_color = c.TEXT_DARK
+            paint.rect(c.WHITE if self.primary and hovered else accent, self.rect, radius=6)
         else:
-            bg = c.BUTTON_BG
-        pygame.draw.rect(surface, bg, self.rect, border_radius=8)
-        pygame.draw.rect(surface, c.BLACK, self.rect, width=2, border_radius=8)
+            text_color = c.CHALK
+            paint.rect(c.SLATE, self.rect, radius=6)
+            paint.rect(accent, self.rect, radius=6, width=1.5)
+
+        center_x = self.rect.centerx
         if self.image is not None:
-            surface.blit(self.image, self.image.get_rect(center=self.rect.center))
+            image_width = self.image.get_width() // c.RENDER_SCALE
+            left = center_x - (image_width + 10 + text_width(self.label, fonts.button)) / 2
+            paint.image(self.image, (left + image_width / 2, self.rect.centery))
+            paint.text(
+                self.label,
+                fonts.button,
+                text_color,
+                (left + image_width + 10, self.rect.centery),
+                "midleft",
+            )
         else:
-            text_surf = fonts.button.render(self.label, True, c.BUTTON_TEXT)
-            surface.blit(text_surf, text_surf.get_rect(center=self.rect.center))
+            paint.text(self.label, fonts.button, text_color, (center_x, self.rect.centery))
 
     def is_clicked(self, pos: tuple[int, int]) -> bool:
         return self.enabled and self.rect.collidepoint(pos)
 
 
 def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
-    """Splits `text` into lines that each fit within `max_width` pixels of `font`."""
+    """Splits `text` into lines of at most `max_width` font pixels."""
 
-    words = text.split(" ")
     lines: list[str] = []
     current = ""
-    for word in words:
+    for word in text.split(" "):
         candidate = f"{current} {word}".strip()
         if font.size(candidate)[0] <= max_width:
             current = candidate
@@ -60,7 +75,7 @@ def wrap_text(text: str, font: pygame.font.Font, max_width: int) -> list[str]:
 
 @dataclass
 class TextInput:
-    """A simple single-line text input box with a blinking cursor."""
+    """A single line written in chalk, with a blinking cursor."""
 
     rect: pygame.Rect
     text: str = ""
@@ -73,26 +88,16 @@ class TextInput:
             return False
         if event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
-        elif event.key == pygame.K_RETURN:
+        elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             return bool(self.text.strip())
         elif event.unicode and event.unicode.isprintable() and len(self.text) < self.max_length:
             self.text += event.unicode
         return False
 
-    def draw(self, surface: pygame.Surface, fonts: c.Fonts) -> None:
-        pygame.draw.rect(surface, c.WHITE, self.rect, border_radius=4)
-        pygame.draw.rect(surface, c.BLACK, self.rect, width=2, border_radius=4)
-        text_surf = fonts.body.render(self.text, True, c.TEXT_DARK)
-        surface.blit(
-            text_surf,
-            (self.rect.x + 10, self.rect.centery - text_surf.get_height() // 2),
-        )
+    def draw(self, paint: Painter, fonts: c.Fonts) -> None:
+        center = self.rect.center
+        width = paint.text(self.text, fonts.title, c.CHALK, center) if self.text else 0
+        paint.lines(c.CHALK_DIM, [self.rect.bottomleft, self.rect.bottomright], 1.5)
         if (pygame.time.get_ticks() // 500) % 2 == 0:
-            cursor_x = self.rect.x + 12 + text_surf.get_width()
-            pygame.draw.line(
-                surface,
-                c.TEXT_DARK,
-                (cursor_x, self.rect.y + 8),
-                (cursor_x, self.rect.bottom - 8),
-                2,
-            )
+            x = center[0] + width / 2 + 3
+            paint.lines(c.CHALK_YELLOW, [(x, self.rect.top + 8), (x, self.rect.bottom - 8)], 2)
