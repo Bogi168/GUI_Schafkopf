@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from player_classes.Player import Bot, Player
+from system.Renderer import PlayAgainDecision
 from schafkopf_classes.Schafkopf import Schafkopf
 from game_classes.Game import Game
 from game_classes.game_modes.Sauspiel import Sauspiel
@@ -388,7 +389,7 @@ def test_players_choose_game_solo_tout_breaks_loop_immediately(schafkopf, monkey
 
 def test_main_single_iteration_with_no_game(schafkopf, monkeypatch):
     renderer = schafkopf.renderer
-    renderer.ask_play_again.return_value = False
+    renderer.ask_play_again.return_value = PlayAgainDecision.QUIT
     starter = schafkopf.players[0]
 
     monkeypatch.setattr(schafkopf, "_create_players", lambda: schafkopf.players)
@@ -411,7 +412,7 @@ def test_main_single_iteration_with_no_game(schafkopf, monkeypatch):
 
 def test_main_single_iteration_with_game_plays_it(schafkopf, monkeypatch):
     renderer = schafkopf.renderer
-    renderer.ask_play_again.return_value = False
+    renderer.ask_play_again.return_value = PlayAgainDecision.QUIT
     starter = schafkopf.players[0]
 
     monkeypatch.setattr(schafkopf, "_create_players", lambda: schafkopf.players)
@@ -452,7 +453,7 @@ def test_main_single_iteration_with_game_plays_it(schafkopf, monkeypatch):
 
 def test_main_applies_prices_from_renderer(schafkopf, monkeypatch):
     renderer = schafkopf.renderer
-    renderer.ask_play_again.return_value = False
+    renderer.ask_play_again.return_value = PlayAgainDecision.QUIT
     renderer.ask_prices.side_effect = None
     renderer.ask_prices.return_value = (7, 14, 21)
     starter = schafkopf.players[0]
@@ -488,3 +489,26 @@ def test_get_hochzeit_partner_renders_search_and_decisions(schafkopf, monkeypatc
         (bot1, False),
         (bot2, True),
     ]
+
+
+@pytest.mark.parametrize(
+    "decision, expected_money",
+    [(PlayAgainDecision.NEW_MATCH, 0), (PlayAgainDecision.PLAY_AGAIN, 50)],
+)
+def test_main_resets_money_only_on_new_match(
+    schafkopf, monkeypatch, decision, expected_money
+):
+    schafkopf.renderer.ask_play_again.side_effect = [decision, PlayAgainDecision.QUIT]
+    schafkopf.renderer.ask_prices.side_effect = None
+    schafkopf.renderer.ask_prices.return_value = (10, 20, 30)
+    monkeypatch.setattr(schafkopf, "_create_players", lambda: schafkopf.players)
+    monkeypatch.setattr(schafkopf, "prepare_cards", lambda: None)
+    monkeypatch.setattr(schafkopf, "players_choose_game", lambda: None)
+    for player in schafkopf.players:
+        player.money = 50
+        monkeypatch.setattr(player, "ask_want_choose_game", lambda **kwargs: False)
+
+    schafkopf.main()
+
+    assert schafkopf.renderer.ask_play_again.call_count == 2
+    assert [player.money for player in schafkopf.players] == [expected_money] * 4

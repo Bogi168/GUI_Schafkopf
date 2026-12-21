@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import pygame
 
 from card_classes.Cards import Color
-from system.Renderer import ColorChoiceKind, Renderer, YesNoKind
+from system.Renderer import ColorChoiceKind, PlayAgainDecision, Renderer, YesNoKind
 from system.gui import constants as c
 from system.gui.state import (
     CardSlideAnimation,
@@ -484,21 +484,19 @@ class GUIRenderer(Renderer):
             self.state.settings_prices = None
         return (prices["Base"], prices["Call"], prices["Alone"])
 
-    def ask_play_again(self) -> bool:
-        result = self._request(
+    def ask_play_again(self) -> PlayAgainDecision:
+        decision: PlayAgainDecision = self._request(
             kind="play_again",
-            options=[("Play again", "again"), ("New match", "new"), ("Quit", "quit")],
+            options=[
+                ("Play again", PlayAgainDecision.PLAY_AGAIN),
+                ("New match", PlayAgainDecision.NEW_MATCH),
+                ("Quit", PlayAgainDecision.QUIT),
+            ],
         )
-        if result == "new":
-            # Reset everyone's balance for a fresh match.
-            with self.lock:
-                for player in self.state.seat_players:
-                    if player is not None:
-                        player.money = 0
         with self.lock:
             self.state.game_result = None
             self.state.message = ""
-        return result in ("again", "new")
+        return decision
 
     def ask_yes_no(self, player: Player, kind: YesNoKind, allow_yes: bool = True) -> bool:
         prompt = _YES_NO_PROMPTS[kind](player.player_name)

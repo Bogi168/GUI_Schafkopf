@@ -24,7 +24,7 @@ from system.gui.state import (
     TrickCollectAnimation,
 )
 from system.gui.widgets import wrap_text
-from system.Renderer import ColorChoiceKind, GameResult, YesNoKind
+from system.Renderer import ColorChoiceKind, GameResult, PlayAgainDecision, YesNoKind
 from system.text import (
     no_game_phrase,
     prompt_ask_for_hochzeit,
@@ -308,35 +308,20 @@ def test_open_menu_swallows_other_clicks(renderer, eichel_sau):
 
 
 # ---------------------------------------------------------------------------
-# new-match reset on the play-again screen
+# play-again screen
 # ---------------------------------------------------------------------------
 
 
-def test_ask_play_again_new_match_resets_money(renderer, players, monkeypatch):
+@pytest.mark.parametrize("decision", list(PlayAgainDecision))
+def test_ask_play_again_returns_decision_and_keeps_money(
+    renderer, players, monkeypatch, decision
+):
     for player in players:
         player.money = 50
-    monkeypatch.setattr(renderer, "_request", lambda **_kwargs: "new")
+    monkeypatch.setattr(renderer, "_request", lambda **_kwargs: decision)
 
-    result = renderer.ask_play_again()
-
-    assert result is True
-    assert all(player.money == 0 for player in players)
-
-
-def test_ask_play_again_quit_returns_false(renderer, monkeypatch):
-    monkeypatch.setattr(renderer, "_request", lambda **_kwargs: "quit")
-
-    assert renderer.ask_play_again() is False
-
-
-def test_ask_play_again_play_again_keeps_money(renderer, players, monkeypatch):
-    for player in players:
-        player.money = 50
-    monkeypatch.setattr(renderer, "_request", lambda **_kwargs: "again")
-
-    result = renderer.ask_play_again()
-
-    assert result is True
+    assert renderer.ask_play_again() is decision
+    # Resetting balances is the game's job, not the renderer's.
     assert all(player.money == 50 for player in players)
 
 
@@ -637,7 +622,7 @@ def test_draw_human_hand_hovering_illegal_card_does_not_crash(
 
 def test_ask_play_again_clears_no_game_message(renderer, monkeypatch):
     renderer.state.message = no_game_phrase.strip()
-    monkeypatch.setattr(renderer, "_request", lambda **_kwargs: True)
+    monkeypatch.setattr(renderer, "_request", lambda **_kwargs: PlayAgainDecision.PLAY_AGAIN)
 
     renderer.ask_play_again()
 

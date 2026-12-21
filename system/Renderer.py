@@ -62,6 +62,14 @@ class ColorChoiceKind(Enum):
     TRUMP = auto()
 
 
+class PlayAgainDecision(Enum):
+    """What the human player wants to do after a finished hand."""
+
+    PLAY_AGAIN = auto()
+    NEW_MATCH = auto()
+    QUIT = auto()
+
+
 @dataclass
 class GameResult:
     """A summary of a finished game, ready to be displayed to the players."""
@@ -181,7 +189,7 @@ class Renderer(ABC):
         pass
 
     @abstractmethod
-    def ask_play_again(self) -> bool:
+    def ask_play_again(self) -> PlayAgainDecision:
         pass
 
     @abstractmethod
@@ -367,13 +375,15 @@ class ConsoleRenderer(Renderer):
             validator=lambda x: x != "",
         )
 
-    def ask_play_again(self) -> bool:
+    def ask_play_again(self) -> PlayAgainDecision:
         decision = self._ask(
             prompt=prompt_play_again_message,
             preprocess=lambda x: x.strip().upper(),
             validator=lambda x: x in self._yes_decisions + self._no_decisions,
         )
-        return decision in self._yes_decisions
+        if decision in self._yes_decisions:
+            return PlayAgainDecision.PLAY_AGAIN
+        return PlayAgainDecision.QUIT
 
     def ask_yes_no(self, player: Player, kind: YesNoKind, allow_yes: bool = True) -> bool:
         legal_decisions = (

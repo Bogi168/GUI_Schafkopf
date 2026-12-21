@@ -2,7 +2,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from system.Renderer import Renderer
+from system.Renderer import PlayAgainDecision, Renderer
 from card_classes.Cards import Cards
 from player_classes.Player import Player, Bot
 from game_classes.Game import Game
@@ -199,6 +199,12 @@ class Schafkopf:
         else:
             return self.players[prev_starter_index + 1]
 
+    def start_new_match(self) -> None:
+        """Resets everyone's balance for a fresh match."""
+
+        for player in self.players:
+            player.money = 0
+
     def main(self) -> None:
         self.players = self._create_players()
         self.renderer.set_players(self.players)
@@ -243,7 +249,10 @@ class Schafkopf:
             self.starter = self.get_new_starter(
                 prev_starter_index=self.players.index(self.starter)
             )
-            if not self.renderer.ask_play_again():
+            decision = self.renderer.ask_play_again()
+            if decision is PlayAgainDecision.QUIT:
                 break
+            if decision is PlayAgainDecision.NEW_MATCH:
+                self.start_new_match()
 
         self.renderer.render_farewell(message=words_of_thanks)
