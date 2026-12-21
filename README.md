@@ -47,6 +47,7 @@ python3 -m pytest tests/
 ## Project layout
 
 ```
+benchmarks/         Measures how strong the bots play
 card_classes/       Cards, deck, card power calculators
 game_classes/       Game (ABC), game modes, rounds, teams, runners
 input_validators/   Legal-move and game-choice validation
