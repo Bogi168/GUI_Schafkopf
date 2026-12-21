@@ -1,3 +1,5 @@
+import pytest
+
 from card_classes.Cards import Color
 from card_classes.CardPowerCalculator import (
     RamschCardPowerCalculator,
@@ -1622,3 +1624,190 @@ def test_follow_does_not_chase_the_sau_on_a_trump_lead_of_call_color(
     result = choose_card_to_play(player, [eichel_ober, schellen_unter], context)
 
     assert result == schellen_unter
+
+
+# playing to the score
+
+
+def _won_trick(winner, *cards):
+    """A finished trick led and won by ``winner`` with the first card."""
+
+    others = [_FakePlayer([]) for _ in cards[1:]]
+    return list(zip([winner, *others], cards))
+
+
+def test_follow_brings_home_the_points_that_win_the_game(
+    eichel_ober, gruen_ober, herz_ober, schellen_ober, gruen_sau, gruen_ten,
+    schellen_sau, schellen_ten, gruen_koenig, herz_seven, herz_koenig, herz_nine,
+    herz_eight, eichel_eight, eichel_seven, sauspiel_trumps,
+):
+    player = _FakePlayer([herz_nine, herz_koenig, eichel_eight])
+    opponent = _FakePlayer([])
+    others = [_FakePlayer([]), _FakePlayer([])]
+    # Three points short of 61: the König brings them, the Nine does not.
+    history = [
+        _won_trick(player, eichel_ober, gruen_sau, gruen_ten, schellen_sau),
+        _won_trick(player, gruen_ober, schellen_ten, herz_seven, gruen_koenig),
+        _won_trick(player, herz_ober, eichel_seven, schellen_ober, eichel_eight),
+    ]
+    context = _context(
+        current_trick=[
+            (opponent, herz_eight), (others[0], herz_seven), (others[1], herz_seven),
+        ],
+        trumps=sauspiel_trumps,
+        opponents=[opponent, *others],
+        is_active_team=True,
+        tricks_remaining=5,
+        trick_history=history,
+    )
+    own_points = sum(card.card_type.points for t in history for _, card in t)
+    assert own_points + herz_koenig.card_type.points >= 61 > own_points
+
+    result = choose_card_to_play(player, [herz_nine, herz_koenig], context)
+
+    assert result == herz_koenig
+
+
+def _last_stand_context(opponent_cards, trick_card, sauspiel_trumps, is_solo_mode):
+    opponent = _FakePlayer([])
+    waiting = _FakePlayer([])
+    return _context(
+        current_trick=[(opponent, trick_card)],
+        trumps=sauspiel_trumps,
+        opponents=[opponent, waiting],
+        is_active_team=True,
+        is_solo_mode=is_solo_mode,
+        tricks_remaining=5,
+        trick_history=[
+            _won_trick(opponent, *opponent_cards[:4]),
+            _won_trick(opponent, *opponent_cards[4:]),
+        ],
+    )
+
+
+def test_follow_makes_a_last_stand_only_in_solo_modes(
+    eichel_ober, gruen_ober, gruen_sau, gruen_ten, schellen_sau, schellen_ten,
+    schellen_koenig, eichel_koenig, eichel_seven, schellen_unter, eichel_unter,
+    sauspiel_trumps,
+):
+    # 52 points gone; this trick would take the opponents past 60.
+    taken = [
+        eichel_ober, gruen_sau, gruen_ten, schellen_sau,
+        gruen_ober, schellen_ten, eichel_seven, schellen_koenig,
+    ]
+    assert sum(card.card_type.points for card in taken) == 52
+    player = _FakePlayer([schellen_unter, eichel_unter, gruen_ten])
+    legal = [schellen_unter, eichel_unter, gruen_ten]
+
+    solo = _last_stand_context(taken, eichel_koenig, sauspiel_trumps, True)
+    team = _last_stand_context(taken, eichel_koenig, sauspiel_trumps, False)
+
+    assert choose_card_to_play(player, legal, solo) == eichel_unter
+    assert choose_card_to_play(player, legal, team) == schellen_unter
+
+
+def test_follow_brings_a_full_trump_home_when_last_to_act(
+    eichel_koenig, eichel_seven, eichel_eight, herz_seven, herz_ten, sauspiel_trumps
+):
+    player = _FakePlayer([herz_seven, herz_ten])
+    others = [_FakePlayer([]) for _ in range(3)]
+    context = _context(
+        current_trick=list(zip(others, [eichel_koenig, eichel_seven, eichel_eight])),
+        trumps=sauspiel_trumps,
+        opponents=others,
+    )
+
+    assert choose_card_to_play(player, [herz_seven, herz_ten], context) == herz_ten
+
+
+def test_follow_keeps_a_full_trump_while_somebody_may_overtrump(
+    eichel_koenig, eichel_seven, herz_seven, herz_ten, sauspiel_trumps
+):
+    player = _FakePlayer([herz_seven, herz_ten])
+    others = [_FakePlayer([]) for _ in range(3)]
+    context = _context(
+        current_trick=list(zip(others, [eichel_koenig, eichel_seven])),
+        trumps=sauspiel_trumps,
+        opponents=others,
+    )
+
+    assert choose_card_to_play(player, [herz_seven, herz_ten], context) == herz_seven
+
+
+def _ramsch_history(leader, cards):
+    return [_won_trick(leader, *cards[:4]), _won_trick(leader, *cards[4:])]
+
+
+@pytest.fixture
+def durchmarsch_cards(
+    eichel_ober, gruen_ober, gruen_sau, gruen_ten, schellen_sau, schellen_ten,
+    herz_sau, herz_koenig,
+):
+    cards = [
+        eichel_ober, gruen_sau, gruen_ten, schellen_sau,
+        gruen_ober, schellen_ten, herz_sau, herz_koenig,
+    ]
+    assert sum(card.card_type.points for card in cards) > 60
+    return cards
+
+
+def test_ramsch_takes_a_trick_away_from_a_durchmarsch(
+    durchmarsch_cards, eichel_koenig, eichel_sau, eichel_seven, sauspiel_trumps
+):
+    runner = _FakePlayer([])
+    player = _FakePlayer([eichel_sau, eichel_seven])
+    others = [_FakePlayer([]), _FakePlayer([])]
+    context = _context(
+        current_trick=[(runner, eichel_koenig)],
+        trumps=sauspiel_trumps,
+        cpc=RamschCardPowerCalculator(),
+        opponents=[runner, *others],
+        is_ramsch=True,
+        trick_history=_ramsch_history(runner, durchmarsch_cards),
+    )
+
+    legal = [eichel_sau, eichel_seven]
+    assert choose_card_to_play(player, legal, context) == eichel_sau
+
+
+def test_ramsch_does_not_feed_a_durchmarsch(
+    durchmarsch_cards, eichel_sau, eichel_ten, eichel_seven, sauspiel_trumps
+):
+    runner = _FakePlayer([])
+    player = _FakePlayer([eichel_ten, eichel_seven])
+    others = [_FakePlayer([]), _FakePlayer([])]
+    context = _context(
+        current_trick=[(runner, eichel_sau)],
+        trumps=sauspiel_trumps,
+        cpc=RamschCardPowerCalculator(),
+        opponents=[runner, *others],
+        is_ramsch=True,
+        trick_history=_ramsch_history(runner, durchmarsch_cards),
+    )
+
+    legal = [eichel_ten, eichel_seven]
+    assert choose_card_to_play(player, legal, context) == eichel_seven
+
+
+def test_ramsch_runs_through_once_losing_is_otherwise_certain(
+    durchmarsch_cards, herz_ober, eichel_seven, eichel_koenig, eichel_sau,
+    sauspiel_trumps,
+):
+    player = _FakePlayer([herz_ober, eichel_seven])
+    others = [_FakePlayer([]) for _ in range(3)]
+    history = _ramsch_history(player, durchmarsch_cards)
+    lead = _context(
+        trumps=sauspiel_trumps, cpc=RamschCardPowerCalculator(), opponents=others,
+        is_ramsch=True, trick_history=history,
+    )
+    follow = _context(
+        current_trick=[(others[0], eichel_koenig)],
+        trumps=sauspiel_trumps, cpc=RamschCardPowerCalculator(), opponents=others,
+        is_ramsch=True, trick_history=history,
+    )
+
+    assert choose_card_to_play(player, [herz_ober, eichel_seven], lead) == herz_ober
+    player.player_cards = [eichel_sau, eichel_seven]
+    assert (
+        choose_card_to_play(player, [eichel_sau, eichel_seven], follow) == eichel_sau
+    )

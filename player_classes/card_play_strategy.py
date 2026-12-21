@@ -6,6 +6,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from card_classes.Cards import Cards, Type
+from player_classes.score_knowledge import (
+    durchmarsch_candidate,
+    points_per_player,
+    score_seen_by,
+)
 
 if TYPE_CHECKING:
     from card_classes.Cards import Card, Color
@@ -317,6 +322,88 @@ def _call_sau_owner_forced_this_trick(context: CardPlayContext, lead_card: Card)
     )
 
 
+def _known_points(context: CardPlayContext) -> dict[Player, int]:
+    return points_per_player(
+        trick_history=context.trick_history,
+        trumps=context.trumps,
+        card_power_calculator=context.card_power_calculator,
+    )
+
+
+def _choose_winner_by_score(
+    player: Player,
+    winning_cards: list[Card],
+    losing_cards: list[Card],
+    secure_winners: list[Card],
+    trick_points: int,
+    is_last_to_act: bool,
+    context: CardPlayContext,
+) -> Card | None:
+    """The card to take an opponent's trick with when the score or a safe
+    full trump calls for it, or None if the usual trick-by-trick rules
+    should decide.
+
+    Which rule applies in which mode was measured with
+    benchmarks/bot_duel.py; the numbers below are cents per hand and seat.
+    """
+
+    power = context.card_power_calculator.get_card_power
+    score = score_seen_by(
+        player=player,
+        points=_known_points(context),
+        team_knowledge=context.team_knowledge,
+        is_active_team=context.is_active_team,
+    )
+
+    # Heimspielen: bring in the points that decide the game.
+    game_winners = [
+        card
+        for card in secure_winners
+        if score.wins_with(trick_points + card.card_type.points)
+    ]
+    if game_winners:
+        return min(game_winners, key=power)
+
+    # Last stand: leaving this trick to the opponents loses the game, so
+    # nothing is worth saving. Only helps where the sides are known from the
+    # start and one player stands alone (Solo +0.3, Wenz +0.6 to +1.1); no
+    # measurable effect in Sauspiel and Hochzeit.
+    points_given_up = trick_points + min(
+        (card.card_type.points for card in losing_cards), default=0
+    )
+    if context.is_solo_mode and score.loses_with(points_given_up):
+        if secure_winners:
+            return min(secure_winners, key=power)
+        return max(winning_cards, key=power)
+
+    # Heimstechen: as the last to act, bring a full trump home instead of
+    # risking to lose it to a higher one later (Sauspiel about +0.1, Solo
+    # +1.4 to +2.0, Hochzeit +1.7). Wenz has no such trumps, and cashing its suit
+    # Tens and Saus the same way costs money (-0.9): there they are needed to
+    # win tricks of their own.
+    full_trumps = [
+        card
+        for card in winning_cards
+        if card in context.trumps and card.card_type in (Type.SAU, Type.TEN)
+    ]
+    if is_last_to_act and full_trumps:
+        return max(full_trumps, key=lambda card: card.card_type.points)
+
+    return None
+
+
+def _choose_durchmarsch_card(
+    winning_cards: list[Card], legal_cards: list[Card], context: CardPlayContext
+) -> Card:
+    """Fights for a Ramsch trick a Durchmarsch depends on, or gives up as few
+    points as possible."""
+
+    power = context.card_power_calculator.get_card_power
+    if winning_cards:
+        return max(winning_cards, key=power)
+    return min(legal_cards, key=lambda card: (card.card_type.points, power(card)))
+
+
 def choose_card_to_play(
     player: Player, legal_cards: list[Card], context: CardPlayContext
 ) -> Card:
@@ -338,6 +425,9 @@ def _choose_lead_card(
     trumps = context.trumps
 
     if context.is_ramsch:
+        if durchmarsch_candidate(_known_points(context)) == player:
+            # Ordinary Ramsch play would lose for certain: try to run through.
+            return max(legal_cards, key=cpc.get_card_power)
         non_trump = [card for card in legal_cards if card not in trumps]
         if non_trump:
             # Low points first; on ties prefer the shortest suit to work
@@ -646,6 +736,13 @@ def _choose_follow_card(
         return _safe_low_card(legal_cards, trumps, cpc, hand=player.player_cards)
 
     if context.is_ramsch:
+        candidate = durchmarsch_candidate(_known_points(context))
+        if candidate is not None and (
+            candidate in (player, winner_player) or candidate in yet_to_act
+        ):
+            # Either we need every trick for our own Durchmarsch, or this one
+            # could go to somebody who does: now points are worth having.
+            return _choose_durchmarsch_card(winning_cards, legal_cards, context)
         if losing_cards:
             # Ducking is final - a losing card can never end up taking the
             # trick - so dump the most points (and the most dangerous card
@@ -743,6 +840,23 @@ def _choose_follow_card(
 
     # The current winner is an opponent (or not yet known to be a teammate).
     if winning_cards:
+        secure_winners = [
+            card
+            for card in winning_cards
+            if _trick_secured(card, yet_to_act, unseen, context)
+        ]
+        winner_by_score = _choose_winner_by_score(
+            player=player,
+            winning_cards=winning_cards,
+            losing_cards=losing_cards,
+            secure_winners=secure_winners,
+            trick_points=trick_points_so_far,
+            is_last_to_act=is_last_to_act,
+            context=context,
+        )
+        if winner_by_score is not None:
+            return winner_by_score
+
         cheapest = min(winning_cards, key=cpc.get_card_power)
         worth_it = (
             trick_points_so_far >= _HIGH_VALUE_THRESHOLD
@@ -754,11 +868,6 @@ def _choose_follow_card(
                 # A fat trick is worth taking with a card nobody still to
                 # act can overtake, rather than gambling the cheapest
                 # winner (and its points) away.
-                secure_winners = [
-                    card
-                    for card in winning_cards
-                    if _trick_secured(card, yet_to_act, unseen, context)
-                ]
                 if secure_winners:
                     return min(secure_winners, key=cpc.get_card_power)
             return cheapest

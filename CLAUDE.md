@@ -31,6 +31,11 @@ python3 -m pytest tests/test_card_decision_validator.py
 python3 -m pytest tests/test_card_decision_validator.py::test_name
 ```
 
+**Measure whether a card-play change makes the bots stronger:**
+```bash
+python3 -m benchmarks.bot_duel --baseline HEAD --deals 20000 [--mode Solo]
+```
+
 ## Testing
 
 Any new behavior must be covered by tests, and the full suite (`python3 -m pytest tests/`) must pass before considering a change done — do not leave existing tests broken.
@@ -45,7 +50,9 @@ After completing any meaningful unit of work — a bug fix, a new feature, a ref
 
 ## Architecture
 
-The game is orchestrated by `schafkopf_classes/Schafkopf.py`, which owns the main loop, deals cards, collects game-mode choices, and fires `game.play_game()`. One human `Player` and three `Bot` instances are created at startup; the `Bot` subclass overrides every decision method with heuristics from `player_classes/bot_strategy.py` (game choosing, mode/color selection, Hochzeit partnering and swap, shooting, doubling) and `player_classes/card_play_strategy.py` (card play).
+The game is orchestrated by `schafkopf_classes/Schafkopf.py`, which owns the main loop, deals cards, collects game-mode choices, and fires `game.play_game()`. One human `Player` and three `Bot` instances are created at startup; the `Bot` subclass overrides every decision method with heuristics from `player_classes/bot_strategy.py` (game choosing, mode/color selection, Hochzeit partnering and swap, shooting, doubling) and `player_classes/card_play_strategy.py` (card play). `player_classes/score_knowledge.py` tells a bot the score as far as it can know it.
+
+Bots may only use their own hand and public information (`CardPlayContext`), never other players' cards; `tests/test_bot_duel.py` enforces this. Good play differs between game modes, so measure a new card-play rule per mode and role with `benchmarks/bot_duel.py` (candidate against three bots of an earlier revision, on identical deals) and enable it only where it helps. Confirm on other seeds (`--first-seed`) than the ones used for tuning.
 
 ### Game mode system
 
