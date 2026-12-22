@@ -48,6 +48,20 @@ After completing any meaningful unit of work — a bug fix, a new feature, a ref
 - Write commit messages in the imperative mood and keep the subject line under 72 characters. Add a short body when the *why* is not obvious from the diff.
 - Push every commit to `origin/main` straight away — do not batch multiple commits before pushing.
 
+## Knowledge graph
+
+`graphify-out/` (ignored by git, so it may be missing) holds a knowledge graph of this project. Ask it first when a question is about connections: what depends on a class, what a larger change would affect, how two parts work together.
+
+```bash
+graphify query "<question>"
+graphify path "<A>" "<B>"
+graphify explain "<name>"
+```
+
+Search with `grep` instead when looking for a certain text or a single place in the code. The graph is only a map: read the current code before changing it, and don't trust edges marked `INFERRED` without checking.
+
+Git hooks (`graphify hook install`, once per clone) update the code part in the background after every commit, so uncommitted changes are not in it. Changes to the documentation need `/graphify . --update`.
+
 ## Architecture
 
 The game is orchestrated by `schafkopf_classes/Schafkopf.py`, which owns the main loop, deals cards, collects game-mode choices, and fires `game.play_game()`. One human `Player` and three `Bot` instances are created at startup; the `Bot` subclass overrides every decision method with `player_classes/game_choice.py` (which game to play, accepting a Hochzeit or Ramsch), `player_classes/bot_strategy.py` (rules of thumb for doubling, shooting, the called Sau and the Hochzeit swap) and `player_classes/card_play_strategy.py` (card play). `player_classes/score_knowledge.py` tells a bot the score as far as it can know it, and `player_classes/partner_suspicion.py` lets it act on a hunch about the callsau owner before `team_knowledge.py` has proof.
