@@ -46,6 +46,7 @@ from system.text import (
     tell_player_hochzeit_partner_decision,
     tell_player_shoots,
     tell_player_wants_to_play,
+    words_of_thanks,
 )
 from system.translations import Phrase
 
@@ -66,7 +67,9 @@ _YES_NO_PROMPTS: dict[YesNoKind, Callable[[str], str]] = {
 }
 
 _CHOICE_ANNOUNCEMENT_DELAY = 1.6
-_FAREWELL_DELAY = 8.0
+_FAREWELL_DELAY = 6.0
+# A double click on "Quit" must not skip the farewell.
+_FAREWELL_MINIMUM = 0.5
 _SHUFFLE_DURATION = 1.0
 _DEAL_CARD_DURATION = 0.12
 _SWAP_CARD_DURATION = 0.9
@@ -124,7 +127,8 @@ class GUIRenderer(Renderer):
         # Only used by the game thread.
         self._fast_forward = False
 
-        self._should_quit = False
+        # When the window closes; set as soon as the farewell is shown.
+        self._closing_time: float | None = None
 
     # ------------------------------------------------------------------
     # entry point
@@ -168,7 +172,7 @@ class GUIRenderer(Renderer):
             self._present()
             self.clock.tick(c.FPS)
             with self.lock:
-                if self._should_quit:
+                if self._closing_time is not None and time.time() >= self._closing_time:
                     running = False
         pygame.quit()
         os._exit(0)
@@ -208,6 +212,37 @@ class GUIRenderer(Renderer):
             self._window = pygame.display.set_mode(self._windowed_size, pygame.RESIZABLE)
 
     # ------------------------------------------------------------------
+    # saying goodbye
+    # ------------------------------------------------------------------
+    def _show_farewell(self, message: str) -> None:
+        """Ends everything but the window, which closes a little later."""
+
+        with self.lock:
+            self.state.farewell = message.strip()
+            self.state.menu_open = False
+            self.state.name_editor_open = False
+            # Too late for a new match.
+            self.state.match_running = False
+            self._match_abandoned.clear()
+            self._closing_time = time.time() + _FAREWELL_DELAY
+
+    def _skip_farewell(self) -> None:
+        with self.lock:
+            assert self._closing_time is not None
+            shown_since = self._closing_time - _FAREWELL_DELAY
+            if time.time() - shown_since >= _FAREWELL_MINIMUM:
+                self._closing_time = time.time()
+
+    def _stop_after_farewell(self) -> None:
+        """Holds the game thread until the program ends. Without this the bots
+        would play on unseen, and the saved match with them."""
+
+        with self.lock:
+            is_over = self.state.farewell is not None
+        if is_over:
+            threading.Event().wait()
+
+    # ------------------------------------------------------------------
     # abandoning a match
     # ------------------------------------------------------------------
     def _abandon_match(self) -> None:
@@ -233,6 +268,7 @@ class GUIRenderer(Renderer):
         """Gives the player time to watch, but no longer than they want to."""
 
         self._match_abandoned.wait(0 if self._fast_forward else seconds)
+        self._stop_after_farewell()
         self._leave_abandoned_match()
 
     def set_fast_forward(self, is_on: bool) -> None:
@@ -275,17 +311,7 @@ class GUIRenderer(Renderer):
             self._pause(0.6)
 
     def render_farewell(self, message: str) -> None:
-        with self.lock:
-            self.state.choice_announcement = message.strip()
-            self.state.choice_announcement_detail = None
-            self.state.choice_announcement_detail_color = None
-            self.state.is_farewell = True
-            # Too late for a new match.
-            self.state.match_running = False
-            self._match_abandoned.clear()
-        self._pause(_FAREWELL_DELAY)
-        with self.lock:
-            self._should_quit = True
+        self._show_farewell(message)
 
     def render_shuffle_cards(self) -> None:
         with self.lock:
@@ -670,6 +696,7 @@ class GUIRenderer(Renderer):
             self.table_view.reset_text_input()
         with self.lock:
             self.state.pending = request
+        self._stop_after_farewell()
         # Only after the event was cleared, or a wish to leave could get lost.
         self._leave_abandoned_match()
         self._input_event.wait()
@@ -686,6 +713,12 @@ class GUIRenderer(Renderer):
     # input handling (main thread)
     # ------------------------------------------------------------------
     def _handle_click(self, pos: tuple[int, int]) -> None:
+        with self.lock:
+            is_over = self.state.farewell is not None
+        if is_over:
+            self._skip_farewell()
+            return
+
         hit_test = self.table_view.hit_test()
 
         for button in hit_test.language_buttons:
@@ -702,8 +735,8 @@ class GUIRenderer(Renderer):
             for button in hit_test.menu_buttons:
                 if button.is_clicked(pos):
                     if button.value == "quit":
-                        with self.lock:
-                            self._should_quit = True
+                        self._show_farewell(words_of_thanks)
+                        return
                     elif button.value == "new_match":
                         self._abandon_match()
                     with self.lock:
@@ -838,7 +871,11 @@ class GUIRenderer(Renderer):
 
     def _handle_key(self, event: pygame.event.Event) -> None:
         with self.lock:
+            is_over = self.state.farewell is not None
             name_editor_open = self.state.name_editor_open
+        if is_over:
+            self._skip_farewell()
+            return
         if name_editor_open:
             if event.key == pygame.K_ESCAPE:
                 self._close_name_editor(save=False)

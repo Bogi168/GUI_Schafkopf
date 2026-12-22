@@ -448,3 +448,42 @@ def test_the_table_looks_the_same_after_a_restart(match_file, monkeypatch):
     assert second.state.pending == state.pending
     # From here on there is time to watch again.
     _wait_for(lambda: not second._fast_forward)
+
+
+@pytest.mark.parametrize("moment", ["dealing", "card"])
+def test_nobody_plays_on_behind_the_farewell(match_file, monkeypatch, moment):
+    for name in ("_SHUFFLE_DURATION", "_DEAL_CARD_DURATION", "_PLAY_SLIDE_DURATION"):
+        monkeypatch.setattr(gui, name, 0.002)
+    for name in ("_CHOICE_ANNOUNCEMENT_DELAY", "_TRICK_WINNER_HIGHLIGHT"):
+        monkeypatch.setattr(gui, name, 0.002)
+    monkeypatch.setattr(gui.random, "uniform", lambda *_args: 0.002)
+    match = SavedMatch("Anna", [0] * 4, 1, 10, 20, 30, None, frozenset())
+    MatchJournal(renderer=MagicMock(), path=match_file).begin_hand(match)
+    renderer = _start(match_file)
+    state = renderer.state
+    _wait_for(lambda: state.pending is not None)
+    _click(renderer, True)
+    if moment == "dealing":
+        _wait_for(lambda: state.dealing_card is not None)
+    else:
+        while state.pending is None or state.pending.kind != "card":
+            _wait_for(lambda: state.pending is not None)
+            pending = state.pending
+            if pending.kind != "card":
+                renderer._submit(pending.options[-1][1])
+                _wait_for(lambda: state.pending is not None and state.pending is not pending)
+        renderer._submit(state.pending.legal_mask.index(True))
+
+    state.menu_open = True
+    renderer.table_view.draw((0, 0))
+    menu = {b.value: b for b in renderer.table_view.hit_test().menu_buttons}
+    renderer._handle_click(menu["quit"].rect.center)
+    assert state.farewell is not None
+    # Whoever is thinking right now may finish the thought.
+    time.sleep(0.3)
+    saved = match_file.read_text()
+    time.sleep(0.3)
+
+    assert match_file.read_text() == saved
+    assert state.pending is None
+    assert MatchJournal(renderer=MagicMock(), path=match_file).load().decisions

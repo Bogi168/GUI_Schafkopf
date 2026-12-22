@@ -205,7 +205,7 @@ _SCREENS = {
     "menu": _set(menu_open=True, match_running=True),
     "name editor": _set(name_editor_open=True),
     "nameless": _set(seat_names=["", "", "", ""]),
-    "farewell": _set(is_farewell=True, choice_announcement=text.words_of_thanks.strip()),
+    "farewell": _set(farewell=text.words_of_thanks.strip()),
     "crashed": _set(game_error="The game crashed - see the console for details."),
     "no game": _set(message=text.no_game_phrase.strip()),
     "wants": _announce(lambda name: text.tell_player_wants_to_play(name, True)),

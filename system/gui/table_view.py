@@ -121,11 +121,11 @@ class TableView:
             self.paint.surface.blit(table_top(), (0, 0))
 
             pending = state.pending
-            if pending is not None and pending.kind in _SETUP_SCREENS:
+            if state.farewell is not None:
+                self._panels.draw_farewell(state.farewell)
+            elif pending is not None and pending.kind in _SETUP_SCREENS:
                 self._panels.draw_setup(pending, mouse_pos)
                 self._draw_menu_button(mouse_pos)
-            elif state.is_farewell:
-                self._panels.draw_farewell()
             else:
                 self._draw_table(mouse_pos)
                 self._panels.draw_table_dialogs(mouse_pos)

@@ -446,15 +446,42 @@ def test_menu_resume_closes_menu(renderer):
     assert renderer.state.menu_open is False
 
 
-def test_menu_quit_requests_shutdown(renderer):
+@pytest.mark.parametrize("kind", [None, "player_name", "yes_no", "card"])
+def test_menu_quit_says_goodbye_before_the_window_closes(renderer, monkeypatch, kind):
+    if kind is not None:
+        renderer.state.pending = PendingRequest(kind=kind, title="Enter your name")
     renderer.state.menu_open = True
     renderer.table_view.draw((0, 0))
     buttons = {b.value: b for b in renderer.table_view.hit_test().menu_buttons}
 
     renderer._handle_click(buttons["quit"].rect.center)
 
-    assert renderer._should_quit is True
     assert renderer.state.menu_open is False
+    assert renderer._closing_time > time.time() + 1
+    drawn = []
+    monkeypatch.setattr(
+        renderer.table_view.paint, "text", lambda text, *_args, **_kwargs: drawn.append(text)
+    )
+    renderer.table_view.draw((0, 0))
+    assert drawn == ["Danke fürs Mitspielen!", "Bis zum nächsten Mal!"]
+
+
+@pytest.mark.parametrize("skip", ["click", "key"])
+def test_the_farewell_can_be_skipped_but_not_by_a_double_click(renderer, skip):
+    def press():
+        if skip == "click":
+            renderer._handle_click((5, 5))
+        else:
+            renderer._handle_key(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
+
+    renderer.render_farewell("Bye")
+    press()
+    assert renderer._closing_time > time.time() + 1
+
+    renderer._closing_time -= 1
+    press()
+    assert renderer._closing_time <= time.time()
+    assert not renderer.state.menu_open
 
 
 def test_escape_key_toggles_menu(renderer):
@@ -872,8 +899,8 @@ def test_draw_result_panel_handles_no_winners(renderer, players):
 def test_render_farewell_shows_centered_announcement_and_requests_quit(renderer):
     renderer.render_farewell("\nThank you for playing!")
 
-    assert renderer.state.choice_announcement == "Thank you for playing!"
-    assert renderer._should_quit is True
+    assert renderer.state.farewell == "Thank you for playing!"
+    assert renderer._closing_time > time.time()
 
     renderer.table_view.draw((0, 0))
 
@@ -978,7 +1005,7 @@ def test_main_loop_exits_after_farewell(renderer, monkeypatch):
         "system.gui.renderer.os._exit",
         lambda code: (_ for _ in ()).throw(SystemExit(code)),
     )
-    renderer._should_quit = True
+    renderer._closing_time = time.time()
 
     with pytest.raises(SystemExit):
         renderer._main_loop()

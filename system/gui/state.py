@@ -109,7 +109,8 @@ class TableState:
     choice_announcement: str | None = None
     choice_announcement_detail: str | None = None
     choice_announcement_detail_color: Color | None = None
-    is_farewell: bool = False
+    # The last words before the window closes; everything else is over then.
+    farewell: str | None = None
     message: str = ""
     # Per-seat "lamp" shown next to a bot's avatar while players decide
     # whether to choose the game: "pending" | "yes" | "no". Only populated

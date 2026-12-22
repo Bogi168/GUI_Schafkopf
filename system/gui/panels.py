@@ -537,12 +537,12 @@ class Panels:
             button.draw(self.paint, self.fonts, mouse_pos)
             self.name_editor_buttons.append(button)
 
-    def draw_farewell(self) -> None:
+    def draw_farewell(self, message: str) -> None:
         rect = self._slate(720, 300, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
         for index, color in enumerate(_SUIT_ORDER):
             center = (rect.centerx + (index - 1.5) * 74, rect.top + 76)
             self.paint.image(suit_image(color, 54), center)
-        text = self._t(self.state.choice_announcement or "")
+        text = self._t(message)
         self.paint.text(text, self.fonts.announcement, c.CHALK, (rect.centerx, rect.top + 156))
         self.paint.text(
             self._t("See you next time!"),
