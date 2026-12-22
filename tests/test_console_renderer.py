@@ -70,3 +70,18 @@ def test_console_never_prints_a_bot_hand_during_a_whole_hand(
     assert "Human: 1: " in output
     for number in (1, 2, 3):
         assert f"Bot {number}: 1: " not in output
+
+
+def test_the_console_asks_whether_to_continue(monkeypatch):
+    answers = iter(["what", "y", "n"])
+    prompts = []
+
+    def answer(prompt):
+        prompts.append(prompt)
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", answer)
+
+    assert ConsoleRenderer().ask_continue_match("Anna") is True
+    assert ConsoleRenderer().ask_continue_match("Anna") is False
+    assert "Welcome back, Anna!" in prompts[0]

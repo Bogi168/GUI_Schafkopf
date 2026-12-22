@@ -67,6 +67,9 @@ class Player:
 
         return sum(card.card_type.points for card in self.collected_cards)
 
+    def rename(self, player_name: str) -> None:
+        self.player_name = player_name
+
     @property
     def is_bot(self) -> bool:
         """Returns whether the player is controlled by the computer"""

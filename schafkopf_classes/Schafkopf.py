@@ -1,10 +1,12 @@
 from __future__ import annotations
 import random
+from pathlib import Path
 from typing import Any
 
 from system.Renderer import PlayAgainDecision, Renderer
-from card_classes.Cards import Cards
-from player_classes.Player import Player, Bot
+from card_classes.Cards import Card, Cards
+from player_classes.Player import Player
+from player_classes.recorded_players import RecordedBot, RecordedPlayer
 from player_classes.game_evaluation import Stakes
 from game_classes.Game import Game
 
@@ -26,6 +28,7 @@ from game_classes.game_modes.WenzTout import WenzTout  # noqa: F401
 from input_validators.GameDecisionValidator import GameDecisionValidator
 from card_classes.CardPowerCalculator import SauspielCardPowerCalculator
 from game_classes.game_modes.GameRegistry import GameRegistry
+from schafkopf_classes.match_journal import MatchJournal, SavedMatch
 from system.custom_exceptions import (
     GameNotPlayableError,
     MatchAbandonedError,
@@ -45,6 +48,7 @@ class Schafkopf:
         call_price: int,
         alone_price: int,
         ramsch_limit: int | None = None,
+        match_file: Path | None = None,
     ) -> None:
 
         self.cards = Cards()
@@ -55,6 +59,10 @@ class Schafkopf:
         # The most a Ramsch can cost; None means unlimited.
         self.ramsch_limit = ramsch_limit
 
+        # Keeps the match in `match_file`, if given, to be continued later.
+        self.journal = MatchJournal(renderer=renderer, path=match_file)
+        # Everybody from the human player on; `players` starts with the starter.
+        self.seating: list[Player] = []
         self.players: list[Player] = []
         self.starter: Player | None = None
         self.game_choosers: list[Player] = []
@@ -75,12 +83,15 @@ class Schafkopf:
             game for game in GameRegistry.all_games() if game.is_barred_by_default
         )
 
-    def _create_players(self) -> list[Player]:
+    def _create_players(self, player_name: str | None = None) -> list[Player]:
         players: list[Player] = []
 
-        player_name = self.renderer.ask_player_name()
+        if player_name is None:
+            player_name = self.renderer.ask_player_name()
         players.append(
-            Player(
+            RecordedPlayer(
+                journal=self.journal,
+                seat=0,
                 player_name=player_name,
                 renderer=self.renderer,
                 game_decision_validator=self.game_decision_validator,
@@ -88,7 +99,9 @@ class Schafkopf:
         )
         for i in range(3):
             players.append(
-                Bot(
+                RecordedBot(
+                    journal=self.journal,
+                    seat=i + 1,
                     bot_name=f"Bot {i + 1}",
                     renderer=self.renderer,
                     game_decision_validator=self.game_decision_validator,
@@ -108,10 +121,21 @@ class Schafkopf:
         return players
 
     def deal_cards(self, cards_amount_per_player: int) -> None:
-        random.shuffle(self.cards.deck)
+        deck = self.cards.deck
+        deck[:] = self.journal.decide(
+            "shuffle",
+            None,
+            self._shuffled_deck,
+            is_possible=lambda noted: len(noted) == len(deck)
+            and all(card in noted for card in deck),
+        )
         for player in self.players:
             player.player_cards.extend(self.cards.deck[-cards_amount_per_player:])
             del self.cards.deck[-cards_amount_per_player:]
+
+    def _shuffled_deck(self) -> list[Card]:
+        random.shuffle(self.cards.deck)
+        return self.cards.deck.copy()
 
     def prepare_cards(self) -> None:
         for player in self.players:
@@ -255,11 +279,31 @@ class Schafkopf:
 
         for player in self.players:
             player.money = 0
+        self._begin_hand()
         self.ask_games()
+
+    def _begin_hand(self) -> None:
+        """From here on the match can be continued with the next hand."""
+
+        assert self.starter is not None
+        self.journal.begin_hand(
+            SavedMatch(
+                player_name=self.seating[0].player_name,
+                money=[player.money for player in self.seating],
+                starter_seat=self.seating.index(self.starter),
+                base_price=self.base_price,
+                call_price=self.call_price,
+                alone_price=self.alone_price,
+                ramsch_limit=self.ramsch_limit,
+                barred_games=self.game_decision_validator.barred_games,
+            )
+        )
 
     def play_hand(self) -> None:
         """Deals the cards, lets the players choose a game and plays it."""
 
+        if not self.journal.is_replaying:
+            self._begin_hand()
         self.prepare_players()
         self.prepare_cards()
         self.renderer.render_game_mode(game_mode_name=None, chooser=None)
@@ -296,8 +340,23 @@ class Schafkopf:
             prev_starter_index=self.players.index(self.starter)
         )
 
-    def main(self) -> None:
+    def _continue_match(self, saved: SavedMatch) -> None:
+        self.players = self._create_players(player_name=saved.player_name)
+        self.seating = self.players.copy()
+        for player, money in zip(self.seating, saved.money):
+            player.money = money
+        self.starter = self.seating[saved.starter_seat]
+        self.base_price = saved.base_price
+        self.call_price = saved.call_price
+        self.alone_price = saved.alone_price
+        self.ramsch_limit = saved.ramsch_limit
+        self.game_decision_validator.barred_games = saved.barred_games
+        self.renderer.set_players(self.players)
+        self.journal.resume(saved)
+
+    def _set_up_match(self) -> None:
         self.players = self._create_players()
+        self.seating = self.players.copy()
         self.renderer.set_players(self.players)
         self.ask_games()
         self.base_price, self.call_price, self.alone_price, self.ramsch_limit = (
@@ -308,7 +367,14 @@ class Schafkopf:
                 ramsch_limit=self.ramsch_limit,
             )
         )
-        self.starter: Player = random.choice(self.players)
+        self.starter = random.choice(self.players)
+
+    def main(self) -> None:
+        saved = self.journal.load()
+        if saved is not None and self.renderer.ask_continue_match(saved.player_name):
+            self._continue_match(saved)
+        else:
+            self._set_up_match()
         is_new_match = False
         while True:
             try:
@@ -318,7 +384,16 @@ class Schafkopf:
                 decision = self.renderer.ask_play_again()
             except MatchAbandonedError:
                 decision = PlayAgainDecision.NEW_MATCH
+            except Exception:
+                if not self.journal.is_replaying:
+                    raise
+                # The hand was saved by a version with other rules, or the
+                # file is damaged: deal it again. No money has moved yet.
+                self._begin_hand()
+                decision = PlayAgainDecision.PLAY_AGAIN
             if decision is PlayAgainDecision.QUIT:
+                # The finished hand isn't shown again next time.
+                self._begin_hand()
                 break
             is_new_match = decision is PlayAgainDecision.NEW_MATCH
 

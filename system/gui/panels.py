@@ -115,13 +115,36 @@ class Panels:
             )
         self.paint.text("Schafkopf", self.fonts.hero, c.CHALK, (_SCREEN_CENTER_X, 324))
 
-        if pending.kind == "player_name":
+        if pending.kind == "continue_match":
+            self._draw_continue_match(pending, mouse_pos)
+        elif pending.kind == "player_name":
             self._draw_player_name(mouse_pos)
         elif pending.kind == "games":
             self._draw_games(mouse_pos)
         else:
             self._draw_prices(mouse_pos)
         self._language_buttons(c.LANGUAGE_BUTTONS_TOPRIGHT, mouse_pos)
+
+    def _draw_continue_match(
+        self, pending: PendingRequest, mouse_pos: tuple[int, int]
+    ) -> None:
+        rect = self._slate(520, 250, (_SCREEN_CENTER_X, 560))
+        self.paint.text(
+            fit_text(self._t(pending.title), self.fonts.heading, rect.width - 60),
+            self.fonts.heading,
+            c.CHALK,
+            (rect.centerx, rect.top + 50),
+        )
+        for index, (label, value) in enumerate(pending.options):
+            self._button(
+                Button(
+                    rect=pygame.Rect(rect.centerx - 140, rect.top + 92 + index * 64, 280, 50),
+                    label=self._t(label),
+                    value=value,
+                    primary=value is True,
+                ),
+                mouse_pos,
+            )
 
     def _draw_player_name(self, mouse_pos: tuple[int, int]) -> None:
         rect = self._slate(480, 230, (_SCREEN_CENTER_X, 560))

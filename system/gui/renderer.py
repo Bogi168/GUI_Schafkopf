@@ -121,6 +121,8 @@ class GUIRenderer(Renderer):
         # Set by the menu; the game thread notices it at its next pause or
         # question.
         self._match_abandoned = threading.Event()
+        # Only used by the game thread.
+        self._fast_forward = False
 
         self._should_quit = False
 
@@ -230,8 +232,11 @@ class GUIRenderer(Renderer):
     def _pause(self, seconds: float) -> None:
         """Gives the player time to watch, but no longer than they want to."""
 
-        self._match_abandoned.wait(seconds)
+        self._match_abandoned.wait(0 if self._fast_forward else seconds)
         self._leave_abandoned_match()
+
+    def set_fast_forward(self, is_on: bool) -> None:
+        self._fast_forward = is_on
 
     # ------------------------------------------------------------------
     # seat assignment
@@ -287,6 +292,7 @@ class GUIRenderer(Renderer):
             self.state.match_running = True
             self.state.hand_sizes = [0, 0, 0, 0]
             self.state.human_hand = []
+            self.state.center_cards.clear()
             self.state.doubler_seats.clear()
             self.state.shooter_seats.clear()
             self.state.shuffle_start_time = time.time()
@@ -530,6 +536,13 @@ class GUIRenderer(Renderer):
     # ------------------------------------------------------------------
     # Renderer interface - ask_* (called from the game thread, blocking)
     # ------------------------------------------------------------------
+    def ask_continue_match(self, player_name: str) -> bool:
+        return self._request(
+            kind="continue_match",
+            title=Phrase("Welcome back, {player}!", player=player_name),
+            options=[("Continue match", True), ("Start over", False)],
+        )
+
     def ask_player_name(self) -> str:
         return self._request(kind="player_name", title="Enter your name")
 
@@ -772,7 +785,7 @@ class GUIRenderer(Renderer):
             name = self.table_view.text_input_value
             human = self.state.seat_players[c.BOTTOM]
             if save and name and human is not None:
-                human.player_name = name
+                human.rename(name)
                 self.state.seat_names[c.BOTTOM] = name
             self.state.name_editor_open = False
 

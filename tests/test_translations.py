@@ -183,6 +183,7 @@ def _set(**values):
 
 _SCREENS = {
     **{kind: _setup(kind) for kind in ("player_name", "games", "prices")},
+    "continue match": lambda r, *_: _ask(r, lambda: r.ask_continue_match("Anna")),
     **{kind.name: _yes_no(kind) for kind in YesNoKind},
     **{f"color {kind.name}": _color(kind) for kind in ColorChoiceKind},
     "game mode": _choose_game,

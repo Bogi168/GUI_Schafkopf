@@ -139,6 +139,15 @@ words_of_thanks = "\nThank you for playing!"
 error_message: str = "Your input is not valid!"
 
 prompt_player_name: str = "\nEnter your name: "
+
+
+def prompt_continue_match(player_name: str) -> str:
+    return (
+        f"\nWelcome back, {player_name}!"
+        " Do you want to continue your last match? (Y/N): "
+    )
+
+
 prompt_play_again_message: str = "\nDo you want to play again? (Y/N): "
 
 

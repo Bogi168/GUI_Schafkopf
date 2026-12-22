@@ -64,6 +64,9 @@ _GERMAN: dict[str, str] = {
     # The only card that isn't called the same
     "King": "König",
     # Before the match
+    "Welcome back, {player}!": "Willkommen zurück, {player}!",
+    "Continue match": "Weiterspielen",
+    "Start over": "Neu anfangen",
     "What is your name?": "Wie heißt du?",
     "Sit down": "Hinsetzen",
     "What may be played?": "Was darf gespielt werden?",

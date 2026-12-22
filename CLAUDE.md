@@ -116,6 +116,14 @@ Two implementations exist:
 - Visual concept: an oak inn table where everything written sits on a chalk slate. `constants.py` holds layout, palette and the bundled Grenze fonts (`assets/fonts/`, OFL); `images.py` loads artwork and builds the cached wood/slate textures; `cards.py` draws the deck; `widgets.py` has `Button`/`TextInput`.
 - `table_view.py` draws seats, hand, trick, animations and the side slate (current game, balances, buttons); `panels.py` draws all dialogs. Dialogs asked during a hand must leave the player's own cards visible.
 
+### Continuing a match after a restart
+
+`schafkopf_classes/match_journal.py` saves how the match stood before the hand and every decision since (each shuffled deck, each answer of a player) to `~/.schafkopf/match.json`, after every decision. `Schafkopf._continue_match` restores the former and plays the hand again with the noted decisions; `Renderer.set_fast_forward` skips the pauses meanwhile. This only works if the course of a hand depends on nothing but those decisions, so:
+
+- A new method with which a player decides something has to be listed in `player_classes/recorded_players.py` (`tests/test_continue_match.py` checks this), and any other randomness in the flow of a hand has to go through `journal.decide`.
+- A noted hand that doesn't fit any more, e.g. after a change of the rules, is dealt again. Raise `_FORMAT` when the file itself changes.
+- Only `system/run.py` passes a `match_file`; tests and benchmarks write nothing.
+
 ### Circular-import pattern
 
 All cross-package type references use `from __future__ import annotations` plus a `TYPE_CHECKING` guard. Runtime imports only appear in `__init__` bodies or at module level when truly needed.

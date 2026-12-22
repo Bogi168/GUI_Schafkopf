@@ -6,6 +6,7 @@ from typing import Callable, TYPE_CHECKING
 
 from system.text import (
     error_message,
+    prompt_continue_match,
     prompt_player_name,
     prompt_play_again_message,
     prompt_ask_to_double_game_value,
@@ -202,6 +203,14 @@ class Renderer(ABC):
 
         return barred
 
+    def set_fast_forward(self, is_on: bool) -> None:
+        """While on, a saved hand is repeated and nothing should wait for the
+        player to watch. Renderers without pauses have nothing to do."""
+
+    @abstractmethod
+    def ask_continue_match(self, player_name: str) -> bool:
+        """Whether to go on with the match saved when the game was closed."""
+
     @abstractmethod
     def ask_player_name(self) -> str:
         pass
@@ -388,6 +397,14 @@ class ConsoleRenderer(Renderer):
         )
         for player in result.players:
             print(tell_player_money(player_name=player.player_name, money=player.money))
+
+    def ask_continue_match(self, player_name: str) -> bool:
+        decision = self._ask(
+            prompt=prompt_continue_match(player_name),
+            preprocess=lambda x: x.strip().upper(),
+            validator=lambda x: x in self._yes_decisions + self._no_decisions,
+        )
+        return decision in self._yes_decisions
 
     def ask_player_name(self) -> str:
         return self._ask(

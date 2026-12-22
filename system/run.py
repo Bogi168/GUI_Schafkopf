@@ -1,6 +1,7 @@
 import argparse
 
 from system.Renderer import ConsoleRenderer
+from schafkopf_classes.match_journal import MATCH_FILE
 from schafkopf_classes.Schafkopf import Schafkopf
 
 if __name__ == "__main__":
@@ -14,11 +15,23 @@ if __name__ == "__main__":
 
     if args.console:
         renderer = ConsoleRenderer()
-        game = Schafkopf(renderer=renderer, base_price=10, call_price=20, alone_price=30)
+        game = Schafkopf(
+            renderer=renderer,
+            base_price=10,
+            call_price=20,
+            alone_price=30,
+            match_file=MATCH_FILE,
+        )
         game.main()
     else:
         from system.gui import GUIRenderer
 
         renderer = GUIRenderer()
-        game = Schafkopf(renderer=renderer, base_price=10, call_price=20, alone_price=30)
+        game = Schafkopf(
+            renderer=renderer,
+            base_price=10,
+            call_price=20,
+            alone_price=30,
+            match_file=MATCH_FILE,
+        )
         renderer.run(game.main)
