@@ -250,6 +250,33 @@ def test_starting_over_keeps_the_old_match_until_the_new_one_begins(
     assert schafkopf.journal.load().player_name == "Berta"
 
 
+@pytest.mark.parametrize("ramsch_limit", [None, 250])
+def test_starting_over_offers_the_stakes_of_the_last_match(match_file, ramsch_limit):
+    saved = SavedMatch("Anna", [0] * 4, 0, 15, 40, 80, ramsch_limit, frozenset())
+    MatchJournal(renderer=MagicMock(), path=match_file).begin_hand(saved)
+    renderer = _renderer()
+    renderer.ask_continue_match.return_value = False
+
+    schafkopf = _schafkopf(renderer, match_file)
+    schafkopf.main()
+
+    renderer.ask_prices.assert_called_once_with(
+        base_price=15, call_price=40, alone_price=80, ramsch_limit=ramsch_limit
+    )
+    # They are only an offer.
+    assert schafkopf.base_price == renderer.ask_prices.return_value[0]
+
+
+def test_the_first_match_offers_the_usual_stakes(match_file):
+    renderer = _renderer()
+
+    _schafkopf(renderer, match_file).main()
+
+    renderer.ask_prices.assert_called_once_with(
+        base_price=10, call_price=20, alone_price=30, ramsch_limit=None
+    )
+
+
 def test_a_new_match_is_saved_before_its_first_hand(monkeypatch, match_file):
     _, schafkopf = _play_and_collect(monkeypatch, match_file, seed=1)
     monkeypatch.setattr(schafkopf, "ask_games", MagicMock(side_effect=_Closed))

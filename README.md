@@ -33,7 +33,8 @@ The pencil next to your name at the table lets you change it at any time.
 
 You can close the game at any time, even in the middle of a hand. The next start
 offers to continue exactly where you left off, or to start over. The match is kept
-in `~/.schafkopf/match.json`.
+in `~/.schafkopf/match.json`. Whoever starts over is offered the stakes of the last
+match.
 
 Doubling (Legen), shooting (Schießen/Zurückschießen), Schneider, Schwarz and
 Laufende are all part of the scoring, and every player's money balance is
