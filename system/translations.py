@@ -82,7 +82,7 @@ _GERMAN: dict[str, str] = {
     "Start game": "Spiel starten",
     # Questions during a hand
     "{player}: Do you want to double the game value? (Y/N): ": (
-        "{player}: Möchtest du den Spielwert verdoppeln? (J/N): "
+        "{player}: Möchtest du legen? (J/N): "
     ),
     "{player}: Do you want to choose a game (Y/N): ": (
         "{player}: Möchtest du ein Spiel ansagen? (J/N): "
@@ -117,7 +117,7 @@ _GERMAN: dict[str, str] = {
     # Announcements
     "{player} wants to play.": "{player} möchte spielen.",
     "{player} does not want to play.": "{player} möchte nicht spielen.",
-    "{player} doubles the game value!": "{player} verdoppelt den Spielwert!",
+    "{player} doubles the game value!": "{player} legt!",
     "{player} partners the Hochzeit!": "{player} spielt bei der Hochzeit mit!",
     "{player} does not want to partner the Hochzeit.": (
         "{player} möchte bei der Hochzeit nicht mitspielen."
