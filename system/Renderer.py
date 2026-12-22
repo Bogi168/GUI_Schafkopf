@@ -193,6 +193,15 @@ class Renderer(ABC):
 
         return (base_price, call_price, alone_price, ramsch_limit)
 
+    def ask_barred_bot_games(
+        self, games: list[type[Game]], barred: frozenset[type[Game]]
+    ) -> frozenset[type[Game]]:
+        """Lets the player choose before every match which of the games the
+        bots may not play; `barred` is the choice so far. Like `ask_prices`,
+        renderers without a settings screen keep it."""
+
+        return barred
+
     @abstractmethod
     def ask_player_name(self) -> str:
         pass

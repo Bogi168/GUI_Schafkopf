@@ -54,6 +54,9 @@ class Player:
         # playing order, 0 leads the first trick, and the agreed prices.
         self.table_position: int = 0
         self.stakes: Stakes = Stakes()
+        # Ranks of the game modes this player may not choose. Agreed before
+        # the match, so everybody knows them.
+        self.barred_ranks: frozenset[int] = frozenset()
         # Table positions of everybody who doubled the game value; None while
         # that is unknown.
         self.doublers: tuple[int, ...] | None = None
@@ -283,6 +286,7 @@ class Bot(Player):
             self.table_position,
             self.stakes,
             self.doublers,
+            self.barred_ranks,
         )
         if self._valued_hand is None or self._valued_hand[0] != key:
             self._valued_hand = (
@@ -292,6 +296,7 @@ class Bot(Player):
                     position=self.table_position,
                     stakes=self.stakes,
                     doublers=self.doublers,
+                    barred_ranks=self.barred_ranks,
                     call_colors=self.game_decision_validator.get_valid_call_sau_colors(
                         player_cards=self.player_cards
                     ),
@@ -315,7 +320,11 @@ class Bot(Player):
         )
         return choose_game_mode(
             hand=self._hand_value(),
-            options=valid,
+            options={
+                key: mode
+                for key, mode in valid.items()
+                if mode.rank not in self.barred_ranks
+            },
             can_pass=quitting_possible,
         )
 

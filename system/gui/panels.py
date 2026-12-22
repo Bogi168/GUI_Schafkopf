@@ -84,6 +84,8 @@ class Panels:
 
         if pending.kind == "player_name":
             self._draw_player_name(mouse_pos)
+        elif pending.kind == "bot_games":
+            self._draw_bot_games(mouse_pos)
         else:
             self._draw_prices(mouse_pos)
 
@@ -99,6 +101,48 @@ class Panels:
                 rect=pygame.Rect(rect.centerx - 90, rect.bottom - 76, 180, 48),
                 label="Sit down",
                 enabled=bool(self.text_input.text.strip()),
+                primary=True,
+            ),
+            mouse_pos,
+        )
+
+    def _draw_bot_games(self, mouse_pos: tuple[int, int]) -> None:
+        button_w, button_h, gap, columns = 136, 46, 12, 4
+        rect = self._slate(700, 320, (_SCREEN_CENTER_X, 600))
+        self.paint.text(
+            "What may the bots play?",
+            self.fonts.heading,
+            c.CHALK,
+            (rect.centerx, rect.top + 42),
+        )
+        self.paint.text(
+            "Click a game to cross it out or bring it back. You can always play all of them.",
+            self.fonts.small,
+            c.CHALK_DIM,
+            (rect.centerx, rect.top + 74),
+        )
+        games = self.state.settings_games
+        for index, game in enumerate(games):
+            row, column = divmod(index, columns)
+            in_row = min(columns, len(games) - row * columns)
+            row_width = in_row * (button_w + gap) - gap
+            button = Button(
+                rect=pygame.Rect(
+                    rect.centerx - row_width // 2 + column * (button_w + gap),
+                    rect.top + 104 + row * (button_h + gap),
+                    button_w,
+                    button_h,
+                ),
+                label=game.name,
+                value=game,
+                crossed_out=game in self.state.settings_barred_games,
+            )
+            self._button(button, mouse_pos)
+        self._button(
+            Button(
+                rect=pygame.Rect(rect.centerx - 100, rect.bottom - 74, 200, 48),
+                label="Continue",
+                value="continue",
                 primary=True,
             ),
             mouse_pos,

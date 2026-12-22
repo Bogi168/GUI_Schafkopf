@@ -6,6 +6,7 @@ import pytest
 
 from benchmarks.bot_duel import Brain, play_deal
 from card_classes.CardPowerCalculator import SauspielCardPowerCalculator
+from game_classes.game_modes.Sauspiel import Sauspiel
 from player_classes import game_evaluation, lookahead
 from player_classes.card_play_strategy import choose_card_to_play
 from player_classes.hand_simulation import FULL_DECK, HandState, card_id
@@ -323,3 +324,19 @@ def test_a_full_card_is_not_let_go(monkeypatch, trick, gains, overrules):
     decision = think_ahead(player, hand, hand[0], context)
 
     assert decision == hand[1 if overrules else 0]
+
+
+def test_passing_says_nothing_about_players_who_may_not_choose_a_sauspiel():
+    player, _, context = _first_decision("Sauspiel", position=0)
+    chooser = max(context.table_order, key=lambda other: other.table_position)
+    context = replace(context, game_chooser=chooser)
+
+    def passing_clues():
+        clues = PublicView(player, context)._clues
+        return sum(clue is lookahead.passed_before_sauspiel for _, clue in clues)
+
+    before = passing_clues()
+    assert before > 0
+    for other in context.table_order:
+        other.barred_ranks = frozenset({Sauspiel.rank})
+    assert passing_clues() == 0

@@ -10,6 +10,7 @@ import pygame
 import pytest
 
 from card_classes.Cards import Color
+from game_classes.game_modes.GameRegistry import GameRegistry
 from game_classes.game_modes.Sauspiel import Sauspiel
 from game_classes.game_modes.Wenz import Wenz
 from player_classes.Player import Bot
@@ -365,6 +366,43 @@ def test_prices_stepper_clamps_to_minimum(renderer):
     renderer._handle_click(buttons[("price", "Base", -5)].rect.center)
 
     assert renderer.state.settings_prices["Base"] == c.STAKE_MIN
+
+
+# ---------------------------------------------------------------------------
+# games the bots may play
+# ---------------------------------------------------------------------------
+
+
+def test_bot_games_are_crossed_out_and_brought_back(renderer):
+    state = renderer.state
+    state.settings_games = GameRegistry.all_games()
+    state.settings_barred_games = {Wenz}
+    state.pending = PendingRequest(kind="bot_games")
+    renderer.table_view.draw((0, 0))
+    buttons = renderer.table_view.hit_test().buttons
+    assert [b.value for b in buttons if b.crossed_out] == [Wenz]
+    assert all(b.rect.bottom < c.WINDOW_HEIGHT for b in buttons)
+
+    _click_setting(renderer, Wenz)
+    _click_setting(renderer, Sauspiel)
+    assert state.settings_barred_games == {Sauspiel}
+    assert state.pending is not None
+
+    _click_setting(renderer, "continue")
+    assert renderer._input_result == frozenset({Sauspiel})
+    assert state.pending is None
+
+
+def test_asking_for_bot_games_shows_the_previous_choice(renderer):
+    def answer(kind):
+        assert kind == "bot_games"
+        assert renderer.state.settings_games == [Sauspiel, Wenz]
+        return frozenset(renderer.state.settings_barred_games)
+
+    renderer._request = answer
+
+    barred = frozenset({Wenz})
+    assert renderer.ask_barred_bot_games([Sauspiel, Wenz], barred) == barred
 
 
 # ---------------------------------------------------------------------------

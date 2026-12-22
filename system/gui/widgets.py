@@ -21,6 +21,8 @@ class Button:
     enabled: bool = True
     image: pygame.Surface | None = None
     primary: bool = False
+    # Still clickable, but struck through: a choice that is switched off.
+    crossed_out: bool = False
 
     def draw(self, paint: Painter, fonts: c.Fonts, mouse_pos: tuple[int, int]) -> None:
         hovered = self.enabled and self.rect.collidepoint(mouse_pos)
@@ -32,7 +34,7 @@ class Button:
             text_color = c.TEXT_DARK
             paint.rect(c.WHITE if self.primary and hovered else accent, self.rect, radius=6)
         else:
-            text_color = c.CHALK
+            text_color = accent = c.CHALK_DIM if self.crossed_out else c.CHALK
             paint.rect(c.SLATE, self.rect, radius=6)
             paint.rect(accent, self.rect, radius=6, width=1.5)
 
@@ -50,6 +52,11 @@ class Button:
             )
         else:
             paint.text(self.label, fonts.button, text_color, (center_x, self.rect.centery))
+        if self.crossed_out:
+            reach = text_width(self.label, fonts.button) / 2 + 8
+            y = self.rect.centery
+            color = c.TEXT_DARK if hovered else c.CHALK_RED
+            paint.lines(color, [(center_x - reach, y + 4), (center_x + reach, y - 2)], 2)
 
     def is_clicked(self, pos: tuple[int, int]) -> bool:
         return self.enabled and self.rect.collidepoint(pos)

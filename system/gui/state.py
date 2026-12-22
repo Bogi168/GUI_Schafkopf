@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from card_classes.Cards import Card, Color
+    from game_classes.Game import Game
     from player_classes.Player import Player
     from system.Renderer import GameResult
 
@@ -117,6 +118,9 @@ class TableState:
     settings_prices: dict[str, int] | None = None
     # The Ramsch limit chosen on the same screen; None means unlimited.
     settings_ramsch_limit: int | None = None
+    # Games on the bot games screen, and those crossed out so far.
+    settings_games: list[type[Game]] = field(default_factory=list)
+    settings_barred_games: set[type[Game]] = field(default_factory=set)
     # Card-dealing animation state, written by render_shuffle_cards /
     # render_deal_cards and read by the draw loop.
     shuffle_start_time: float | None = None

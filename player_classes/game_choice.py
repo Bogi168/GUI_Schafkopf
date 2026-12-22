@@ -7,6 +7,7 @@ a weak hand usually pays for it.
 
 from __future__ import annotations
 
+import math
 from functools import cached_property
 from typing import TYPE_CHECKING
 
@@ -27,7 +28,8 @@ if TYPE_CHECKING:
     from game_classes.Game import Game
 
 # Game mode ranks (see game_classes/game_modes/*.py): higher outranks lower.
-_SAUSPIEL_RANK = 2
+_RAMSCH_RANK = 1
+SAUSPIEL_RANK = 2
 _HOCHZEIT_RANK = 3
 _WENZ_RANK = 4
 _SOLO_RANK = 5
@@ -81,13 +83,20 @@ class HandValue:
         stakes: Stakes,
         call_colors: list[Color],
         doublers: tuple[int, ...] | None = None,
+        barred_ranks: frozenset[int] = frozenset(),
     ) -> None:
         self.player_cards = list(player_cards)
         self._position = position
         self._stakes = stakes
         self._call_colors = call_colors
         self._doublers = doublers
+        self._barred_ranks = barred_ranks
         self.scale = stakes.scale
+
+    def may_play(self, rank: int) -> bool:
+        """Whether the player left the bots this game before the match."""
+
+        return rank not in self._barred_ranks
 
     @cached_property
     def sauspiel(self) -> GameEstimate | None:
@@ -151,7 +160,7 @@ class HandValue:
 
     @cached_property
     def by_rank(self) -> dict[int, float]:
-        """What to expect from every game the hand could choose, by rank. A
+        """What to expect from every game the hand may choose, by rank. A
         Hochzeit is missing: it is offered whatever it is worth."""
 
         alone_overestimate = _ALONE_OVERESTIMATE * self.scale
@@ -164,23 +173,25 @@ class HandValue:
         if self.wenz.tout_value is not None:
             values[_WENZ_TOUT_RANK] = self.wenz.tout_value - alone_overestimate
         if self.sauspiel is not None:
-            values[_SAUSPIEL_RANK] = (
+            values[SAUSPIEL_RANK] = (
                 self.sauspiel.value - _SAUSPIEL_OVERESTIMATE * self.scale
             )
-        return values
+        return {rank: value for rank, value in values.items() if self.may_play(rank)}
 
     @cached_property
     def passing(self) -> float:
         """What to expect from passing while nobody has volunteered."""
 
+        # Without a Ramsch the cards are thrown in, which is worth nothing.
+        ramsch = self.ramsch if self.may_play(_RAMSCH_RANK) else 0.0
         if self._position >= len(_RAMSCH_CHANCES):
-            return max(0.0, self.ramsch)
+            return max(0.0, ramsch)
         chance = _RAMSCH_CHANCES[self._position]
         own_game = self.sauspiel.value if self.sauspiel else 0.0
         lowest, highest = (self.scale * value for value in _OTHERS_PLAY_RANGE)
         others_play = self.scale * _OTHERS_PLAY_VALUE + _OTHERS_PLAY_SHARE * own_game
         others_play = min(highest, max(lowest, others_play))
-        return chance * self.ramsch + (1 - chance) * others_play
+        return chance * ramsch + (1 - chance) * others_play
 
 
 def wants_to_play(hand: HandValue, players_who_want_to_play_count: int) -> bool:
@@ -190,8 +201,10 @@ def wants_to_play(hand: HandValue, players_who_want_to_play_count: int) -> bool:
     an option for the first volunteer: everybody after has to outbid it.
     """
 
-    if can_offer_hochzeit(hand.player_cards):
+    if can_offer_hochzeit(hand.player_cards) and hand.may_play(_HOCHZEIT_RANK):
         return True
+    if not hand.by_rank:
+        return False
     if players_who_want_to_play_count == 0:
         return max(hand.by_rank.values()) > hand.passing
     return _best_alone_value(hand) > _VALUE_BEHIND_A_VOLUNTEER * hand.scale
@@ -199,7 +212,8 @@ def wants_to_play(hand: HandValue, players_who_want_to_play_count: int) -> bool:
 
 def _best_alone_value(hand: HandValue) -> float:
     return max(
-        value for rank, value in hand.by_rank.items() if rank != _SAUSPIEL_RANK
+        (value for rank, value in hand.by_rank.items() if rank != SAUSPIEL_RANK),
+        default=-math.inf,
     )
 
 
@@ -233,4 +247,4 @@ def accepts_hochzeit(hand: HandValue) -> bool:
 def accepts_ramsch(hand: HandValue) -> bool:
     """Declining a Ramsch redeals, which is worth nothing on average."""
 
-    return hand.ramsch > 0
+    return hand.may_play(_RAMSCH_RANK) and hand.ramsch > 0

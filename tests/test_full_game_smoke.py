@@ -13,6 +13,7 @@ import pytest
 
 from player_classes import game_evaluation, lookahead
 from player_classes.Player import Bot
+from game_classes.game_modes.GameRegistry import GameRegistry
 from schafkopf_classes.Schafkopf import Schafkopf
 
 
@@ -84,3 +85,17 @@ def test_full_bot_hands_cover_multiple_game_modes():
         played_modes.add(_play_one_hand(schafkopf))
 
     assert len(played_modes - {None}) >= 2
+
+
+@pytest.mark.parametrize("allowed", [game.name for game in GameRegistry.all_games()])
+def test_bots_only_play_the_games_left_to_them(allowed):
+    played = set()
+    for seed in range(12):
+        random.seed(seed)
+        schafkopf = _all_bot_schafkopf()
+        schafkopf.barred_bot_games = frozenset(
+            game for game in GameRegistry.all_games() if game.name != allowed
+        )
+        played.add(_play_one_hand(schafkopf))
+
+    assert played <= {allowed, None}

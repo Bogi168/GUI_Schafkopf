@@ -30,6 +30,7 @@ def schafkopf() -> Schafkopf:
             ramsch_limit,
         )
     )
+    renderer.ask_barred_bot_games.side_effect = lambda games, barred: barred
     game = Schafkopf(renderer=renderer, base_price=10, call_price=20, alone_price=30)
     game.players = [
         Player(
@@ -529,3 +530,55 @@ def test_main_resets_money_only_on_new_match(
 
     assert schafkopf.renderer.ask_play_again.call_count == 2
     assert [player.money for player in schafkopf.players] == [expected_money] * 4
+
+
+# ---------------------------------------------------------------------------
+# games the bots may play
+# ---------------------------------------------------------------------------
+
+
+def test_bot_games_are_asked_for_every_match_and_keep_the_last_choice(
+    schafkopf, monkeypatch
+):
+    renderer = schafkopf.renderer
+    renderer.ask_play_again.side_effect = [
+        PlayAgainDecision.PLAY_AGAIN,
+        PlayAgainDecision.NEW_MATCH,
+        PlayAgainDecision.QUIT,
+    ]
+    choices = [frozenset({Wenz}), frozenset({Wenz, Ramsch})]
+    renderer.ask_barred_bot_games.side_effect = choices
+    monkeypatch.setattr(schafkopf, "_create_players", lambda: schafkopf.players)
+    monkeypatch.setattr(schafkopf, "prepare_cards", lambda: None)
+    monkeypatch.setattr(schafkopf, "players_choose_game", lambda: None)
+    for player in schafkopf.players:
+        monkeypatch.setattr(player, "ask_want_choose_game", lambda **kwargs: False)
+
+    schafkopf.main()
+
+    calls = [call.kwargs for call in renderer.ask_barred_bot_games.call_args_list]
+    # Everything is allowed at first; a new match starts from the last choice.
+    assert [call["barred"] for call in calls] == [frozenset(), choices[0]]
+    assert [game.name for game in calls[0]["games"]] == [
+        "Sauspiel",
+        "Hochzeit",
+        "Wenz",
+        "Solo",
+        "Wenz Tout",
+        "Solo Tout",
+        "Ramsch",
+    ]
+    assert schafkopf.barred_bot_games == choices[1]
+    names = [method_call[0] for method_call in renderer.method_calls]
+    assert names.index("ask_barred_bot_games") < names.index("ask_prices")
+
+
+def test_only_the_bots_are_barred_from_games(schafkopf):
+    schafkopf.barred_bot_games = frozenset({Wenz, SoloTout})
+    schafkopf.starter = human = schafkopf.players[0]
+
+    schafkopf.prepare_players()
+
+    for player in schafkopf.players:
+        expected = set() if player is human else {Wenz.rank, SoloTout.rank}
+        assert player.barred_ranks == expected

@@ -512,6 +512,14 @@ class GUIRenderer(Renderer):
             ramsch_limit = self.state.settings_ramsch_limit
         return (prices["Base"], prices["Call"], prices["Alone"], ramsch_limit)
 
+    def ask_barred_bot_games(
+        self, games: list[type[Game]], barred: frozenset[type[Game]]
+    ) -> frozenset[type[Game]]:
+        with self.lock:
+            self.state.settings_games = list(games)
+            self.state.settings_barred_games = set(barred)
+        return self._request(kind="bot_games")
+
     def ask_play_again(self) -> PlayAgainDecision:
         decision: PlayAgainDecision = self._request(
             kind="play_again",
@@ -667,6 +675,10 @@ class GUIRenderer(Renderer):
                     return
             return
 
+        if pending.kind == "bot_games":
+            self._handle_bot_games_click(pos, hit_test.buttons)
+            return
+
         if pending.kind == "prices":
             self._handle_prices_click(pos, hit_test.buttons)
             return
@@ -675,6 +687,18 @@ class GUIRenderer(Renderer):
             if button.is_clicked(pos):
                 self._submit(button.value)
                 return
+
+    def _handle_bot_games_click(self, pos: tuple[int, int], buttons: list) -> None:
+        for button in buttons:
+            if not button.is_clicked(pos):
+                continue
+            with self.lock:
+                barred = self.state.settings_barred_games
+                if button.value != "continue":
+                    barred ^= {button.value}
+                    return
+            self._submit(frozenset(barred))
+            return
 
     def _handle_prices_click(self, pos: tuple[int, int], buttons: list) -> None:
         for button in buttons:

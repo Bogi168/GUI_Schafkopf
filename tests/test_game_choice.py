@@ -8,6 +8,7 @@ import pytest
 
 from card_classes.Cards import Card, Color, Type
 from game_classes.game_modes.Hochzeit import Hochzeit
+from game_classes.game_modes.Ramsch import Ramsch
 from game_classes.game_modes.Sauspiel import Sauspiel
 from game_classes.game_modes.Solo import Solo
 from game_classes.game_modes.SoloTout import SoloTout
@@ -46,13 +47,16 @@ _STRONG_WENZ = _cards("EU GU HU EA EX GA GX HA")
 _SAUSPIEL = _cards("EO HO GU HA HK H7 E7 GA")
 
 
-def _hand(cards, position=0, doublers=()):
+def _hand(cards, position=0, doublers=(), barred=()):
     colors = GameDecisionValidator({}).get_valid_call_sau_colors(player_cards=cards)
-    return HandValue(cards, position, Stakes(), colors, doublers)
+    ranks = frozenset(mode.rank for mode in barred)
+    return HandValue(cards, position, Stakes(), colors, doublers, ranks)
 
 
-def _valued(position=0, sauspiel=-100.0, solo=-100.0, wenz=-100.0, ramsch=0.0):
-    hand = _hand(_WORTHLESS, position)
+def _valued(
+    position=0, sauspiel=-100.0, solo=-100.0, wenz=-100.0, ramsch=0.0, barred=()
+):
+    hand = _hand(_WORTHLESS, position, barred=barred)
     hand.sauspiel = GameEstimate(sauspiel, Color.EICHEL)
     hand.solo = GameEstimate(solo, Color.HERZ, tout_value=-400.0)
     hand.wenz = GameEstimate(wenz, None, tout_value=-400.0)
@@ -206,6 +210,47 @@ def test_ramsch_is_accepted_by_value():
     assert accepts_ramsch(_hand(_cards("EO GO HO SO EU GU HA HK"), position=3))
 
 
+def test_barred_games_give_no_reason_to_play():
+    assert not wants_to_play(_valued(sauspiel=90, barred=[Sauspiel]), 0)
+    assert not wants_to_play(_valued(wenz=90, barred=[Wenz]), 1)
+    # The next best game is still there.
+    assert wants_to_play(_valued(sauspiel=90, solo=80, barred=[Sauspiel]), 0)
+
+
+@pytest.mark.parametrize("earlier_volunteers", [0, 1])
+def test_with_everything_barred_a_bot_always_passes(earlier_volunteers):
+    for cards in (_STRONG_SOLO, _STRONG_WENZ, _SAUSPIEL, _ONE_TRUMP):
+        hand = _hand(cards, position=3, barred=[*_ALL_MODES, Ramsch])
+        assert not wants_to_play(hand, earlier_volunteers)
+        assert not accepts_ramsch(hand)
+
+
+def test_only_a_sauspiel_allowed_never_outbids_anybody():
+    barred = [mode for mode in _ALL_MODES if mode is not Sauspiel]
+
+    assert not wants_to_play(_valued(sauspiel=90, solo=90, barred=barred), 1)
+
+
+def test_a_barred_hochzeit_is_not_offered():
+    assert not wants_to_play(_hand(_ONE_TRUMP, barred=[Hochzeit]), 0)
+
+
+def test_a_barred_hochzeit_of_somebody_else_may_be_joined():
+    cards = _cards("EO GO HO EU E7 E8 G7 G8")
+
+    assert accepts_hochzeit(_hand(cards, barred=[Hochzeit]))
+
+
+def test_a_barred_ramsch_is_worth_a_redeal():
+    dangerous = dict(position=3, sauspiel=0, ramsch=-60)
+    tempting = dict(position=3, sauspiel=15, ramsch=40)
+
+    assert _valued(**dangerous, barred=[Ramsch]).passing == 0
+    assert _valued(**tempting, barred=[Ramsch]).passing == 0
+    assert wants_to_play(_valued(**tempting, barred=[Ramsch]), 0)
+    assert not accepts_ramsch(_valued(**tempting, barred=[Ramsch]))
+
+
 # Bot
 
 
@@ -242,3 +287,12 @@ def test_bot_values_every_new_hand_afresh():
 
     bot.player_cards = _WORTHLESS
     assert not bot.ask_want_choose_game(players_who_want_to_play_count=0)
+
+
+def test_bot_never_chooses_a_barred_game():
+    bot = _bot(_STRONG_SOLO)
+    assert bot.choose_game_mode(prev_game_mode=None) is Solo
+
+    bot.barred_ranks = frozenset({Solo.rank, SoloTout.rank})
+    assert bot.choose_game_mode(prev_game_mode=None) not in (Solo, SoloTout)
+    assert bot.choose_game_mode(prev_game_mode=Wenz, quitting_possible=True) is None
