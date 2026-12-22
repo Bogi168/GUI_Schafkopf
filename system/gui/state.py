@@ -122,6 +122,9 @@ class TableState:
     shooter_seats: set[int] = field(default_factory=set)
     game_result: GameResult | None = None
     pending: PendingRequest | None = None
+    # Between two pages before the match, or while a saved hand is repeated:
+    # there is nothing sensible to draw for a moment.
+    is_changing_screen: bool = False
     # Whether hands are being played, so that there is a match to abandon.
     match_running: bool = False
     # Whether the in-game menu overlay is open.

@@ -22,6 +22,7 @@ import pygame
 from card_classes.Cards import Color
 from system.Renderer import ColorChoiceKind, PlayAgainDecision, Renderer, YesNoKind
 from system.gui import constants as c
+from system.gui.images import table_top
 from system.gui.state import (
     CardSlideAnimation,
     DealAnimation,
@@ -31,7 +32,7 @@ from system.gui.state import (
     TableState,
     TrickCollectAnimation,
 )
-from system.gui.table_view import TableView
+from system.gui.table_view import SETUP_SCREENS, TableView
 from system.custom_exceptions import MatchAbandonedError
 from system.settings import load_language, save_language
 from system.text import (
@@ -136,6 +137,9 @@ class GUIRenderer(Renderer):
     def run(self, target: Callable[[], None]) -> None:
         """Starts the game logic in a background thread and runs the GUI loop."""
 
+        # Nothing but the bare table until the first page is there.
+        self.canvas.blit(table_top(), (0, 0))
+        self.state.is_changing_screen = True
         thread = threading.Thread(target=self._run_game, args=(target,), daemon=True)
         thread.start()
         self._main_loop()
@@ -148,6 +152,7 @@ class GUIRenderer(Renderer):
             with self.lock:
                 self.state.game_error = "The game crashed - see the console for details."
                 self.state.match_running = False
+                self.state.is_changing_screen = False
             self._input_event.set()
 
     def _main_loop(self) -> None:
@@ -219,6 +224,7 @@ class GUIRenderer(Renderer):
 
         with self.lock:
             self.state.farewell = message.strip()
+            self.state.is_changing_screen = False
             self.state.menu_open = False
             self.state.name_editor_open = False
             # Too late for a new match.
@@ -267,11 +273,18 @@ class GUIRenderer(Renderer):
     def _pause(self, seconds: float) -> None:
         """Gives the player time to watch, but no longer than they want to."""
 
+        if not self._fast_forward:
+            # There is something to watch now.
+            with self.lock:
+                self.state.is_changing_screen = False
         self._match_abandoned.wait(0 if self._fast_forward else seconds)
         self._stop_after_farewell()
         self._leave_abandoned_match()
 
     def set_fast_forward(self, is_on: bool) -> None:
+        if self._fast_forward and not is_on:
+            with self.lock:
+                self.state.is_changing_screen = False
         self._fast_forward = is_on
 
     # ------------------------------------------------------------------
@@ -696,6 +709,7 @@ class GUIRenderer(Renderer):
             self.table_view.reset_text_input()
         with self.lock:
             self.state.pending = request
+            self.state.is_changing_screen = False
         self._stop_after_farewell()
         # Only after the event was cleared, or a wish to leave could get lost.
         self._leave_abandoned_match()
@@ -705,6 +719,9 @@ class GUIRenderer(Renderer):
 
     def _submit(self, value: Any) -> None:
         with self.lock:
+            pending = self.state.pending
+            if pending is not None and pending.kind in SETUP_SCREENS:
+                self.state.is_changing_screen = True
             self.state.pending = None
         self._input_result = value
         self._input_event.set()

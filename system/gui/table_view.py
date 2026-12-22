@@ -27,7 +27,7 @@ from system.translations import Phrase
 if TYPE_CHECKING:
     from system.gui.state import PlayedCardEntry, TableState
 
-_SETUP_SCREENS = ("continue_match", "player_name", "games", "prices")
+SETUP_SCREENS = ("continue_match", "player_name", "games", "prices")
 
 
 class HitTestTargets(NamedTuple):
@@ -118,12 +118,15 @@ class TableView:
         self._panels.reset()
         with self.lock:
             state = self.state
+            if state.is_changing_screen:
+                # The last picture stays until there is a new one to show.
+                return
             self.paint.surface.blit(table_top(), (0, 0))
 
             pending = state.pending
             if state.farewell is not None:
                 self._panels.draw_farewell(state.farewell)
-            elif pending is not None and pending.kind in _SETUP_SCREENS:
+            elif pending is not None and pending.kind in SETUP_SCREENS:
                 self._panels.draw_setup(pending, mouse_pos)
                 self._draw_menu_button(mouse_pos)
             else:
