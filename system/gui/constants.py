@@ -78,7 +78,7 @@ MENU_BUTTON_RECT = pygame.Rect(1032, 712, 204, 46)
 STAKE_FIELDS = (
     ("Base", 5, "Schneider, Schwarz and each runner"),
     ("Call", 5, "Sauspiel"),
-    ("Alone", 5, "Wenz, Geier, Solo, Hochzeit, Ramsch"),
+    ("Alone", 5, "Hochzeit, Ramsch and all lone games"),
 )
 STAKE_MIN = 5
 STAKE_MAX = 500

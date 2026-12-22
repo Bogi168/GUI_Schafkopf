@@ -10,7 +10,7 @@ from money_handling.WinnersSelector import SoloToutWinnersSelector
 @GameRegistry.register_game
 class SoloTout(ToutGameMixin, Solo):
     name = "Solo Tout"
-    rank = 9
+    rank = 13
     is_choosable = True
     is_tout = True
 

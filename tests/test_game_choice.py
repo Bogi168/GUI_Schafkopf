@@ -7,6 +7,10 @@ from unittest.mock import MagicMock
 import pytest
 
 from card_classes.Cards import Card, Color, Type
+from game_classes.game_modes.ColoredGeier import ColoredGeier
+from game_classes.game_modes.ColoredGeierTout import ColoredGeierTout
+from game_classes.game_modes.ColoredWenz import ColoredWenz
+from game_classes.game_modes.ColoredWenzTout import ColoredWenzTout
 from game_classes.game_modes.Geier import Geier
 from game_classes.game_modes.GeierTout import GeierTout
 from game_classes.game_modes.Hochzeit import Hochzeit
@@ -28,7 +32,8 @@ from player_classes.game_evaluation import GameEstimate, Stakes
 from player_classes.Player import Bot
 
 _ALL_MODES = [
-    Sauspiel, Hochzeit, Geier, Wenz, Solo, GeierTout, WenzTout, SoloTout
+    Sauspiel, Hochzeit, ColoredGeier, ColoredWenz, Geier, Wenz, Solo,
+    ColoredGeierTout, ColoredWenzTout, GeierTout, WenzTout, SoloTout,
 ]  # fmt: skip
 
 
@@ -64,6 +69,8 @@ def _valued(
     solo=-100.0,
     wenz=-100.0,
     geier=-100.0,
+    colored_wenz=-100.0,
+    colored_geier=-100.0,
     ramsch=0.0,
     barred=(),
 ):
@@ -72,6 +79,8 @@ def _valued(
     hand.solo = GameEstimate(solo, Color.HERZ, tout_value=-400.0)
     hand.wenz = GameEstimate(wenz, None, tout_value=-400.0)
     hand.geier = GameEstimate(geier, None, tout_value=-400.0)
+    hand.colored_wenz = GameEstimate(colored_wenz, Color.GRUEN, tout_value=-400.0)
+    hand.colored_geier = GameEstimate(colored_geier, Color.EICHEL, tout_value=-400.0)
     hand.ramsch = ramsch
     return hand
 
@@ -269,6 +278,9 @@ def _bot(cards):
     validator = GameDecisionValidator(
         choosable_game_rank_mapping={mode: mode.rank for mode in _ALL_MODES}
     )
+    validator.barred_games = frozenset(
+        mode for mode in _ALL_MODES if mode.is_barred_by_default
+    )
     bot = Bot(
         bot_name="Bot 1", renderer=MagicMock(), game_decision_validator=validator
     )
@@ -281,7 +293,7 @@ def test_bot_plays_the_colour_it_valued_most():
 
     assert bot.ask_want_choose_game(players_who_want_to_play_count=1)
     assert bot.choose_game_mode(prev_game_mode=Sauspiel) is Solo
-    assert bot.get_trump_color() is Color.HERZ
+    assert bot.get_trump_color(Solo) is Color.HERZ
 
 
 def test_bot_calls_a_sau_and_answers_offers():
@@ -304,7 +316,7 @@ def test_bot_never_chooses_a_barred_game():
     bot = _bot(_STRONG_SOLO)
     assert bot.choose_game_mode(prev_game_mode=None) is Solo
 
-    bot.game_decision_validator.barred_games = frozenset({Solo, SoloTout})
+    bot.game_decision_validator.barred_games |= {Solo, SoloTout}
     assert bot.choose_game_mode(prev_game_mode=None) not in (Solo, SoloTout)
     assert bot.choose_game_mode(prev_game_mode=Wenz, quitting_possible=True) is None
 
@@ -320,3 +332,33 @@ def test_no_time_is_spent_on_a_barred_geier():
 
     assert not {Geier.rank, GeierTout.rank} & set(hand.by_rank)
     assert "geier" not in vars(hand)
+
+
+def test_every_colored_game_gets_its_own_trump_color():
+    hand = _valued(colored_wenz=80)
+
+    assert choose_game_mode(hand, _options(*_ALL_MODES), False) is ColoredWenz
+    for mode, color in (
+        (Solo, Color.HERZ),
+        (SoloTout, Color.HERZ),
+        (ColoredWenz, Color.GRUEN),
+        (ColoredWenzTout, Color.GRUEN),
+        (ColoredGeier, Color.EICHEL),
+        (ColoredGeierTout, Color.EICHEL),
+    ):
+        assert hand.trump_color(mode.rank) is color
+
+
+@pytest.mark.parametrize(
+    "cards, mode",
+    [
+        (_cards("EU GU SX SK SO S9 S8 EA"), ColoredWenz),
+        (_cards("EO GO SX SK SU S9 S8 EA"), ColoredGeier),
+    ],
+)
+def test_colored_games_are_chosen_with_fitting_hands(cards, mode):
+    hand = _hand(cards)
+
+    options = _options(Sauspiel, ColoredGeier, ColoredWenz, Geier, Wenz)
+    assert choose_game_mode(hand, options, False) is mode
+    assert hand.trump_color(mode.rank) is Color.SCHELLEN

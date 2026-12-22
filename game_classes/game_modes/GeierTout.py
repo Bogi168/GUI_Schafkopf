@@ -8,6 +8,6 @@ from game_classes.game_modes.ToutGameMixin import ToutGameMixin
 @GameRegistry.register_game
 class GeierTout(ToutGameMixin, Geier):
     name = "Geier Tout"
-    rank = 7
+    rank = 11
     is_choosable = True
     is_tout = True

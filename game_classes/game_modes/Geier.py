@@ -16,7 +16,7 @@ class Geier(Wenz):
     """
 
     name = "Geier"
-    rank = 4
+    rank = 6
     is_choosable = True
     is_barred_by_default = True
 

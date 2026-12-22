@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from player_classes.bot_strategy import hand_strength
+from player_classes.bot_strategy import COLORED_WENZ_TRUMP_COUNT, hand_strength
 from player_classes.hand_simulation import FULL_DECK, TRUMP_SUIT, CardRules
 
 # hand_strength of single cards; the strength of a hand is their sum.
@@ -29,6 +29,8 @@ _PASSING_STRENGTH = 8.0
 _SAUSPIEL_STRENGTH = 8.0
 _WEAK_SAUSPIEL_STRENGTH = 6.0
 _SOLO_TRUMPS = 6
+# In a Colored Wenz or Colored Geier (530 games: 93% had 5 or more).
+_COLORED_WENZ_TRUMPS = 5
 _WENZ_TRUMPS_AND_SAUS = 4
 
 # Nothing is impossible unless the rules say so.
@@ -73,9 +75,14 @@ def sauspiel_clue(rules: CardRules) -> Clue:
 
 
 def solo_clue(rules: CardRules) -> Clue:
+    """Also for a Colored Wenz or Colored Geier, which has fewer trumps."""
+
+    is_colored_wenz = len(rules.trumps_by_power) == COLORED_WENZ_TRUMP_COUNT
+    expected_trumps = _COLORED_WENZ_TRUMPS if is_colored_wenz else _SOLO_TRUMPS
+
     def likelihood(hand: list[int]) -> float:
         trumps = sum(rules.suit[card] == TRUMP_SUIT for card in hand)
-        return 1.0 if trumps >= _SOLO_TRUMPS else _UNLIKELY
+        return 1.0 if trumps >= expected_trumps else _UNLIKELY
 
     return likelihood
 

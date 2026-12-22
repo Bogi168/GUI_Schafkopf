@@ -48,12 +48,16 @@ _RAMSCH_DEALS_FACTOR = 4
 _MAX_REDEALS = 40
 
 _OBER_AND_UNTER = (Type.OBER, Type.UNTER)
+# Those that have to be told the trump colour (GeierCardPowerCalculator is a
+# WenzCardPowerCalculator, too).
+_FREE_COLOR_CALCULATORS = (SoloCardPowerCalculator, WenzCardPowerCalculator)
 _ALONE_OPPONENTS = 3
 _MIN_RUNNERS = 3
 _MIN_WENZ_RUNNERS = 2
 _ALL_TRICKS = 8
-# A Solo is only worth a thought in the colours that give the most trumps.
-_SOLO_COLORS_TO_TRY = 2
+# A Solo, Colored Wenz or Colored Geier is only worth a thought in the colours
+# that give the most trumps.
+_TRUMP_COLORS_TO_TRY = 2
 
 
 @dataclass(frozen=True)
@@ -112,8 +116,8 @@ def _rules(
         ),
         None,
     )
-    if calculator is SoloCardPowerCalculator:
-        return CardRules(trumps, SoloCardPowerCalculator(trump_color), call_sau)
+    if issubclass(calculator, _FREE_COLOR_CALCULATORS):
+        return CardRules(trumps, calculator(trump_color), call_sau)
     return CardRules(trumps, calculator(), call_sau)
 
 
@@ -272,35 +276,89 @@ def _estimate_alone_game(
     return GameEstimate(_mean(results), color, _mean(tout_results))
 
 
+def _estimate_colored_game(
+    calculator: type[CardPowerCalculator],
+    trump_types: tuple[Type, ...],
+    minimum_runners: int,
+    player_cards: list[Card],
+    position: int,
+    stakes: Stakes,
+    doublers: tuple[int, ...] | None,
+) -> GameEstimate:
+    """The game with the best trump colour."""
+
+    def trump_count(color: Color) -> int:
+        return sum(
+            card.card_type in trump_types or card.card_color == color
+            for card in player_cards
+        )
+
+    deals = _imagine_deals(player_cards, position, doublers)
+    colors = sorted(Color, key=trump_count, reverse=True)[:_TRUMP_COLORS_TO_TRY]
+    return max(
+        (
+            _estimate_alone_game(
+                _rules(calculator, trump_types, color),
+                position,
+                deals,
+                stakes,
+                color,
+                minimum_runners,
+            )
+            for color in colors
+        ),
+        key=lambda estimate: estimate.value,
+    )
+
+
 def estimate_solo(
     player_cards: list[Card],
     position: int,
     stakes: Stakes,
     doublers: tuple[int, ...] | None = None,
 ) -> GameEstimate:
-    """The best Solo."""
+    return _estimate_colored_game(
+        SoloCardPowerCalculator,
+        _OBER_AND_UNTER,
+        _MIN_RUNNERS,
+        player_cards,
+        position,
+        stakes,
+        doublers,
+    )
 
-    def trump_count(color: Color) -> int:
-        return sum(
-            card.card_type in _OBER_AND_UNTER or card.card_color == color
-            for card in player_cards
-        )
 
-    deals = _imagine_deals(player_cards, position, doublers)
-    colors = sorted(Color, key=trump_count, reverse=True)[:_SOLO_COLORS_TO_TRY]
-    return max(
-        (
-            _estimate_alone_game(
-                _rules(SoloCardPowerCalculator, _OBER_AND_UNTER, color),
-                position,
-                deals,
-                stakes,
-                color,
-                _MIN_RUNNERS,
-            )
-            for color in colors
-        ),
-        key=lambda estimate: estimate.value,
+def estimate_colored_wenz(
+    player_cards: list[Card],
+    position: int,
+    stakes: Stakes,
+    doublers: tuple[int, ...] | None = None,
+) -> GameEstimate:
+    return _estimate_colored_game(
+        WenzCardPowerCalculator,
+        (Type.UNTER,),
+        _MIN_WENZ_RUNNERS,
+        player_cards,
+        position,
+        stakes,
+        doublers,
+    )
+
+
+def estimate_colored_geier(
+    player_cards: list[Card],
+    position: int,
+    stakes: Stakes,
+    doublers: tuple[int, ...] | None = None,
+) -> GameEstimate:
+    return _estimate_colored_game(
+        GeierCardPowerCalculator,
+        (Type.OBER,),
+        _MIN_WENZ_RUNNERS,
+        player_cards,
+        position,
+        stakes,
+        doublers,
     )
 
 

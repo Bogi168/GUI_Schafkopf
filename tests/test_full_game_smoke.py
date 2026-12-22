@@ -101,16 +101,17 @@ def test_only_allowed_games_are_played(allowed):
     assert played <= {allowed, None}
 
 
-def test_bots_play_a_geier_once_it_is_allowed():
+@pytest.mark.parametrize("name", ["Geier", "Colored Wenz", "Colored Geier"])
+def test_bots_play_rare_games_once_they_are_allowed(name):
     for seed in range(300):
         random.seed(seed)
         schafkopf = _all_bot_schafkopf()
         validator = schafkopf.game_decision_validator
         validator.barred_games = frozenset(
-            game for game in GameRegistry.all_games() if game.name != "Geier"
+            game for game in GameRegistry.all_games() if game.name != name
         )
-        if _play_one_hand(schafkopf) == "Geier":
+        if _play_one_hand(schafkopf) == name:
             assert sum(player.money for player in schafkopf.players) == 0
             assert any(player.money for player in schafkopf.players)
             return
-    pytest.fail("Nobody played a Geier.")
+    pytest.fail(f"Nobody played a {name}.")

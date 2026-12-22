@@ -1,12 +1,9 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
-from card_classes.CardPowerCalculator import (
-    CardPowerCalculator,
-    WenzCardPowerCalculator,
-)
+from card_classes.CardPowerCalculator import WenzCardPowerCalculator
 from game_classes.Game import Game
-from card_classes.Cards import Type
+from card_classes.Cards import Color, Type
 from game_classes.RunnersCalculator import WenzRunnersCalculator
 from input_validators.CardDecisionValidator import (
     CardDecisionValidator,
@@ -39,12 +36,12 @@ class Wenz(Game):
     """
 
     name = "Wenz"
-    rank = 5
+    rank = 7
     is_choosable = True
 
     # What sets a Geier apart from a Wenz.
     trump_type: Type = Type.UNTER
-    card_power_calculator_class: type[CardPowerCalculator] = WenzCardPowerCalculator
+    card_power_calculator_class: type[WenzCardPowerCalculator] = WenzCardPowerCalculator
     card_decision_validator_class: type[CardDecisionValidator] = (
         WenzCardDecisionValidator
     )
@@ -58,6 +55,7 @@ class Wenz(Game):
         base_price: int,
         alone_price: int,
         amount_game_value_doubles: int,
+        trump_color: Color | None = None,
     ) -> None:
         """
         :param cards: An object which saves a full deck of cards and provides a deck to play with
@@ -74,6 +72,8 @@ class Wenz(Game):
         :type alone_price: int
         :param amount_game_value_doubles: The amount of people who decided to double the game value
         :type amount_game_value_doubles: int
+        :param trump_color: The color that is trump as well, only in a ColoredWenz or ColoredGeier
+        :type trump_color: Color | None
         """
 
         super().__init__(
@@ -81,10 +81,12 @@ class Wenz(Game):
             renderer=renderer,
             team_builder=WenzTeamBuilder(players=players, game_chooser=game_chooser),
             runners_calculator=WenzRunnersCalculator,
-            card_power_calculator=self.card_power_calculator_class(),
+            card_power_calculator=self.card_power_calculator_class(
+                trump_color=trump_color
+            ),
             players=players,
             trump_types=[self.trump_type],
-            trump_color=None,
+            trump_color=trump_color,
             amount_game_value_doubles=amount_game_value_doubles,
             card_decision_validator=self.card_decision_validator_class(),
         )

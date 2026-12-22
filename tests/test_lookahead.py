@@ -13,6 +13,7 @@ from player_classes.lookahead import PublicView, think_ahead
 from tests.test_game_choice import _cards
 
 _MODES = ["Sauspiel", "Hochzeit", "Solo", "Wenz", "Geier", "Ramsch"]
+_MODES += ["Colored Wenz", "Colored Geier"]
 
 
 def _first_legal(player, legal_cards, context):

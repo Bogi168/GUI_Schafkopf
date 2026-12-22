@@ -134,31 +134,31 @@ class SauspielCardPowerCalculator(HerzTrumpCardPowerCalculator):
 
 
 class WenzCardPowerCalculator(CardPowerCalculator):
-    def __init__(self) -> None:
+    """Also calculates a Colored Wenz, which has a trump color on top."""
+
+    trump_type: Type = Type.UNTER
+    # Regular color card in this game: stronger than 9 but weaker than König
+    demoted_type: Type = Type.OBER
+
+    def __init__(self, trump_color: Color | None = None) -> None:
         super().__init__()
-        self.trump_types: list[Type] = [Type.UNTER]
+        self.trump_color: Color | None = trump_color
+        self.trump_types: list[Type] = [self.trump_type]
 
     def get_card_power(self, card: Card) -> int:
         power = super().get_card_power(card=card)
 
-        if card.card_type == Type.OBER:
-            power -= 5  # Obers are regular color cards in Wenz -> stronger than 9 but weaker than König
+        if card.card_type == self.demoted_type:
+            power -= 5
+        if card.card_color == self.trump_color and card.card_type != self.trump_type:
+            power += self.trump_color_power
 
         return power
 
 
-class GeierCardPowerCalculator(CardPowerCalculator):
-    def __init__(self) -> None:
-        super().__init__()
-        self.trump_types: list[Type] = [Type.OBER]
-
-    def get_card_power(self, card: Card) -> int:
-        power = super().get_card_power(card=card)
-
-        if card.card_type == Type.UNTER:
-            power -= 5  # Unters are regular color cards in Geier -> stronger than 9 but weaker than König
-
-        return power
+class GeierCardPowerCalculator(WenzCardPowerCalculator):
+    trump_type = Type.OBER
+    demoted_type = Type.UNTER
 
 
 class SoloCardPowerCalculator(CardPowerCalculator):

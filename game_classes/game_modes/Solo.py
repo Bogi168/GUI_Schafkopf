@@ -2,12 +2,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from card_classes.CardPowerCalculator import SoloCardPowerCalculator
-from game_classes.Game import Game
 from card_classes.Cards import Color, Type
 from input_validators.CardDecisionValidator import SoloCardDecisionValidator
 from money_handling.GameValueCalculator import SoloGameValueCalculator
 from game_classes.TeamBuilder import SoloTeamBuilder
 from game_classes.RunnersCalculator import RunnersCalculator
+from game_classes.game_modes.ColoredGameMixin import ColoredGameMixin
 from game_classes.game_modes.GameRegistry import GameRegistry
 
 if TYPE_CHECKING:
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 
 @GameRegistry.register_game
-class Solo(Game):
+class Solo(ColoredGameMixin):
     """
     The trump types are Ober and Unter.
     The player who chooses the game has to choose a trump color.
@@ -34,7 +34,7 @@ class Solo(Game):
     """
 
     name = "Solo"
-    rank = 6
+    rank = 8
     is_choosable = True
 
     def __init__(
@@ -90,21 +90,12 @@ class Solo(Game):
         kwargs: dict[str, Any] = super().gather_kwargs(
             chooser=chooser, schafkopf=schafkopf
         )
-        assert chooser is not None
         kwargs.update(
             game_chooser=chooser,
             base_price=schafkopf.base_price,
-            trump_color=chooser.get_trump_color(),
             alone_price=schafkopf.alone_price,
         )
         return kwargs
-
-    def display_detail(self) -> str | None:
-        assert self.trump_color is not None
-        return f"{self.trump_color.display_name} trump"
-
-    def display_detail_color(self) -> Color | None:
-        return self.trump_color
 
     def create_game_value_calculator(
         self, winners: list[Player]

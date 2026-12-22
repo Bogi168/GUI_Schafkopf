@@ -136,7 +136,7 @@ class Player:
             player=self, options=valid_color_inputs, kind=ColorChoiceKind.SAU
         )
 
-    def get_trump_color(self) -> Color:
+    def get_trump_color(self, game_mode: type[Game]) -> Color:
         """
         Asks the player for a trump color
         :return: The trump color chosen by the player
@@ -339,8 +339,8 @@ class Bot(Player):
         assert sauspiel is not None and sauspiel.color is not None
         return sauspiel.color
 
-    def get_trump_color(self) -> Color:
-        color = self._hand_value().solo.color
+    def get_trump_color(self, game_mode: type[Game]) -> Color:
+        color = self._hand_value().trump_color(game_mode.rank)
         assert color is not None
         return color
 

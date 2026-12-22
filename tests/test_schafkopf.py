@@ -7,6 +7,10 @@ from system.Renderer import PlayAgainDecision
 from schafkopf_classes.Schafkopf import Schafkopf
 from game_classes.Game import Game
 from game_classes.game_modes.Sauspiel import Sauspiel
+from game_classes.game_modes.ColoredGeier import ColoredGeier
+from game_classes.game_modes.ColoredGeierTout import ColoredGeierTout
+from game_classes.game_modes.ColoredWenz import ColoredWenz
+from game_classes.game_modes.ColoredWenzTout import ColoredWenzTout
 from game_classes.game_modes.Geier import Geier
 from game_classes.game_modes.GeierTout import GeierTout
 from game_classes.game_modes.Wenz import Wenz
@@ -17,6 +21,10 @@ from system.custom_exceptions import (
     PlayerIsNotInPlayersListError,
 )
 from system.text import words_of_thanks, no_game_phrase
+
+_BARRED_AT_FIRST = frozenset(
+    {Geier, GeierTout, ColoredGeier, ColoredGeierTout, ColoredWenz, ColoredWenzTout}
+)
 
 
 @pytest.fixture
@@ -559,17 +567,21 @@ def test_games_are_asked_for_every_match_and_keep_the_last_choice(
     schafkopf.main()
 
     calls = [call.kwargs for call in renderer.ask_barred_games.call_args_list]
-    # Only the Geier is barred at first; a new match starts from the last choice.
+    # The rarer games are barred at first; a new match starts from the last choice.
     assert [call["barred"] for call in calls] == [
-        frozenset({Geier, GeierTout}),
+        _BARRED_AT_FIRST,
         choices[0],
     ]
     assert [game.name for game in calls[0]["games"]] == [
         "Sauspiel",
         "Hochzeit",
+        "Colored Geier",
+        "Colored Wenz",
         "Geier",
         "Wenz",
         "Solo",
+        "Colored Geier Tout",
+        "Colored Wenz Tout",
         "Geier Tout",
         "Wenz Tout",
         "Solo Tout",
@@ -592,9 +604,10 @@ def test_nobody_is_asked_for_a_barred_ramsch(schafkopf, monkeypatch):
 def test_the_human_is_only_offered_allowed_games(schafkopf):
     schafkopf.prepare_cards()
     human = schafkopf.players[0]
-    schafkopf.game_decision_validator.barred_games = frozenset(
-        {Geier, GeierTout, Wenz, SoloTout}
-    )
+    schafkopf.game_decision_validator.barred_games = _BARRED_AT_FIRST | {
+        Wenz,
+        SoloTout,
+    }
 
     human.choose_game_mode(prev_game_mode=Sauspiel)
 
@@ -605,15 +618,15 @@ def test_the_human_is_only_offered_allowed_games(schafkopf):
     )
 
 
-def test_a_geier_is_only_offered_once_it_was_allowed(schafkopf):
+def test_rare_games_are_only_offered_once_they_were_allowed(schafkopf):
     schafkopf.prepare_cards()
     human = schafkopf.players[0]
 
     def offered():
         human.choose_game_mode(prev_game_mode=None)
         options = schafkopf.renderer.ask_game_mode.call_args.kwargs["options"]
-        return set(options.values()) & {Geier, GeierTout}
+        return set(options.values()) & _BARRED_AT_FIRST
 
     assert offered() == set()
     schafkopf.game_decision_validator.barred_games = frozenset()
-    assert offered() == {Geier, GeierTout}
+    assert offered() == _BARRED_AT_FIRST

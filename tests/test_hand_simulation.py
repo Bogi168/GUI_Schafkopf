@@ -50,6 +50,14 @@ def _game(mode):
         calculator = SoloCardPowerCalculator(trump_color=Color.SCHELLEN)
         validator = SoloCardDecisionValidator()
         return _trumps(ober_unter, Color.SCHELLEN), calculator, validator, None
+    if mode == "Colored Wenz":
+        calculator = WenzCardPowerCalculator(trump_color=Color.HERZ)
+        trumps = _trumps((Type.UNTER,), Color.HERZ)
+        return trumps, calculator, WenzCardDecisionValidator(), None
+    if mode == "Colored Geier":
+        calculator = GeierCardPowerCalculator(trump_color=Color.HERZ)
+        trumps = _trumps((Type.OBER,), Color.HERZ)
+        return trumps, calculator, GeierCardDecisionValidator(), None
     if mode == "Geier":
         calculator = GeierCardPowerCalculator()
         return _trumps((Type.OBER,)), calculator, GeierCardDecisionValidator(), None
@@ -61,7 +69,9 @@ def _game(mode):
     )
 
 
-@pytest.mark.parametrize("mode", ["Sauspiel", "Solo", "Wenz", "Geier"])
+@pytest.mark.parametrize(
+    "mode", ["Sauspiel", "Solo", "Wenz", "Geier", "Colored Wenz", "Colored Geier"]
+)
 @pytest.mark.parametrize("seed", range(25))
 def test_moves_and_trick_winners_match_the_real_rules(mode, seed):
     rng = random.Random(seed)
@@ -173,3 +183,20 @@ def test_ramsch_result_respects_the_limit():
     assert ramsch_result(state, 0, game_price=30, most_prices=2) == 180
     assert ramsch_result(state, 1, game_price=30, most_prices=2) == -60
     assert ramsch_result(state, 1, game_price=30, most_prices=100) == -120
+
+
+@pytest.mark.parametrize(
+    "mode, high_types",
+    [
+        ("Solo", {Type.OBER, Type.UNTER}),
+        ("Colored Wenz", {Type.UNTER}),
+        ("Colored Geier", {Type.OBER}),
+    ],
+)
+def test_high_trumps_are_trumps_in_every_color(mode, high_types):
+    trumps, calculator, _, _ = _game(mode)
+    rules = CardRules(trumps, calculator)
+
+    high = [card for card, is_high in zip(FULL_DECK, rules.is_high_trump) if is_high]
+    assert {card.card_type for card in high} == high_types
+    assert len(high) == 4 * len(high_types)

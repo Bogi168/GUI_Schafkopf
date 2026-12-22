@@ -16,7 +16,7 @@ game is chosen, doubling and shooting. Results are listed by the game and
 role the baseline bot had; use ``--unit`` to leave out doubles, which make
 rare expensive hands drown out everything else.
 
-Games that are barred by default (Geier) are only allowed with ``--mode``.
+Games that are barred by default (such as Geier) are only allowed with ``--mode``.
 Bots know games by their rank, so revisions from before a change of the ranks
 don't work as baseline.
 """

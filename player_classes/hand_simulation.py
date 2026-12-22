@@ -10,10 +10,11 @@ thumb in card_play_strategy.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from card_classes.Cards import Cards, Type
+from card_classes.Cards import Cards, Color, Type
 
 if TYPE_CHECKING:
     from card_classes.CardPowerCalculator import CardPowerCalculator
@@ -42,7 +43,6 @@ def card_id(card: Card) -> int:
 
 FULL_DECK: list[Card] = sorted(Cards().full_deck, key=card_id)
 _POINTS: list[int] = [card.card_type.points for card in FULL_DECK]
-_IS_OBER_OR_UNTER = [c.card_type in (Type.OBER, Type.UNTER) for c in FULL_DECK]
 
 
 class CardRules:
@@ -59,6 +59,12 @@ class CardRules:
         self.suit = [
             TRUMP_SUIT if number in trump_ids else card.card_color.value
             for number, card in enumerate(FULL_DECK)
+        ]
+        # Trumps of every colour, like the Ober and Unter in a Solo; the other
+        # trumps are cards of the trump colour.
+        trump_colors = Counter(FULL_DECK[number].card_type for number in trump_ids)
+        self.is_high_trump = [
+            trump_colors[card.card_type] == len(Color) for card in FULL_DECK
         ]
         self.points = _POINTS
         self.power = [card_power_calculator.get_card_power(c) for c in FULL_DECK]
@@ -240,7 +246,7 @@ def _choose_follow(
         )
         if is_safe:
             gifts = [card for card in legal if rules.suit[card] != TRUMP_SUIT] or [
-                card for card in legal if not _IS_OBER_OR_UNTER[card]
+                card for card in legal if not rules.is_high_trump[card]
             ]
             if gifts:
                 return max(gifts, key=_POINTS.__getitem__)

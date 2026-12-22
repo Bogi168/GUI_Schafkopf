@@ -16,6 +16,8 @@ from player_classes.bot_strategy import best_hochzeit_swap_card, best_sau_color
 from player_classes.game_evaluation import (
     GameEstimate,
     Stakes,
+    estimate_colored_geier,
+    estimate_colored_wenz,
     estimate_geier,
     estimate_hochzeit_partnership,
     estimate_ramsch,
@@ -32,12 +34,15 @@ if TYPE_CHECKING:
 _RAMSCH_RANK = 1
 _SAUSPIEL_RANK = 2
 _HOCHZEIT_RANK = 3
-_GEIER_RANK = 4
-_WENZ_RANK = 5
-_SOLO_RANK = 6
-_GEIER_TOUT_RANK = 7
-_WENZ_TOUT_RANK = 8
-_SOLO_TOUT_RANK = 9
+# The games of a lone chooser: the HandValue attribute with the estimate, the
+# rank of the game and the rank of its Tout.
+_ALONE_GAMES = (
+    ("colored_geier", 4, 9),
+    ("colored_wenz", 5, 10),
+    ("geier", 6, 11),
+    ("wenz", 7, 12),
+    ("solo", 8, 13),
+)
 
 # All values below are cents at the default prices and grow with the stakes.
 
@@ -143,6 +148,18 @@ class HandValue:
         )
 
     @cached_property
+    def colored_wenz(self) -> GameEstimate:
+        return estimate_colored_wenz(
+            self.player_cards, self._position, self._stakes, self._doublers
+        )
+
+    @cached_property
+    def colored_geier(self) -> GameEstimate:
+        return estimate_colored_geier(
+            self.player_cards, self._position, self._stakes, self._doublers
+        )
+
+    @cached_property
     def hochzeit_partnership(self) -> float | None:
         def swap_card(cards: list[Card]) -> Card:
             legal = [
@@ -173,24 +190,28 @@ class HandValue:
         Hochzeit is missing: it is offered whatever it is worth."""
 
         alone_overestimate = _ALONE_OVERESTIMATE * self.scale
-        values = {
-            _SOLO_RANK: self.solo.value - alone_overestimate,
-            _WENZ_RANK: self.wenz.value - alone_overestimate,
-        }
-        # Most tables don't play it, which saves the time to think about it.
-        if self.may_play(_GEIER_RANK) or self.may_play(_GEIER_TOUT_RANK):
-            values[_GEIER_RANK] = self.geier.value - alone_overestimate
-            if self.geier.tout_value is not None:
-                values[_GEIER_TOUT_RANK] = self.geier.tout_value - alone_overestimate
-        if self.solo.tout_value is not None:
-            values[_SOLO_TOUT_RANK] = self.solo.tout_value - alone_overestimate
-        if self.wenz.tout_value is not None:
-            values[_WENZ_TOUT_RANK] = self.wenz.tout_value - alone_overestimate
+        values: dict[int, float] = {}
+        for name, rank, tout_rank in _ALONE_GAMES:
+            # Thinking about games nobody may play would only take time.
+            if not (self.may_play(rank) or self.may_play(tout_rank)):
+                continue
+            estimate: GameEstimate = getattr(self, name)
+            values[rank] = estimate.value - alone_overestimate
+            if estimate.tout_value is not None:
+                values[tout_rank] = estimate.tout_value - alone_overestimate
         if self.sauspiel is not None:
             values[_SAUSPIEL_RANK] = (
                 self.sauspiel.value - _SAUSPIEL_OVERESTIMATE * self.scale
             )
         return {rank: value for rank, value in values.items() if self.may_play(rank)}
+
+    def trump_color(self, game_rank: int) -> Color | None:
+        """The best trump colour for a game whose chooser picks one."""
+
+        for name, *ranks in _ALONE_GAMES:
+            if game_rank in ranks:
+                return getattr(self, name).color
+        return None
 
     @cached_property
     def passing(self) -> float:

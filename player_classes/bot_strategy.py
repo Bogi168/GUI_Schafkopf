@@ -33,6 +33,9 @@ DOUBLE_GAME_VALUE_THRESHOLD = 5.0
 
 # Wenz/Geier and their Touts: only the 4 Unter (or Ober) are trumps.
 _WENZ_TRUMP_COUNT = 4
+# Colored Wenz/Geier and their Touts: 4 Unter (or Ober) and the 7 other cards
+# of the trump color.
+COLORED_WENZ_TRUMP_COUNT = 11
 
 # Sauspiel/Hochzeit/Solo (non-Tout) shooting. Shooting doubles the stake and
 # flips the active team, so like doubling it must be tuned by a best-response
@@ -42,6 +45,8 @@ _WENZ_TRUMP_COUNT = 4
 # steeply to a flat plateau from ~11 upward (+2.2 cents at 11, vs +1.3 at 10
 # and -1.3 at 9): shooting only pays on a genuinely dominant trump holding,
 # e.g. 2 Obers plus 5 trump-color cards, or 3 Obers plus 2 more trumps.
+# Colored Wenz and Geier share it: a lone shot at 5 to 7 loses about 18 to 34
+# cents there, and from 8 on no gain was certain (1,200 games).
 _SHOOT_THRESHOLD_NORMAL = 11.0
 
 # Ramsch risk weights: how much each card contributes to the danger of
@@ -186,19 +191,21 @@ def trump_strength(player_cards: list[Card], trumps: list[Card]) -> float:
 
     ``trumps`` is the power-sorted list of all trumps in the current game
     mode (see Game.__init__): positions 0-3 are the 4 Ober, 4-7 the 4
-    Unter, and the rest the trump-color cards. Weighting each held trump
-    by its position mirrors hand_strength's Ober/Unter/Herz-trump weights
-    for any trump color. A blanc Sau of a non-trump color still counts as
+    Unter, and the rest the trump-color cards. In a Colored Wenz or Colored
+    Geier the trump color follows right after the 4 highest trumps.
+    Weighting each held trump by its position mirrors hand_strength's
+    Ober/Unter/Herz-trump weights for any trump color. A blanc Sau of a non-trump color still counts as
     _SAU_STRENGTH, just like in hand_strength.
     """
 
+    high_trumps = 4 if len(trumps) == COLORED_WENZ_TRUMP_COUNT else 8
     score = 0.0
     for card in player_cards:
         if card in trumps:
             index = trumps.index(card)
             if index < 4:
                 score += _OBER_STRENGTH
-            elif index < 8:
+            elif index < high_trumps:
                 score += _UNTER_STRENGTH
             else:
                 score += _TRUMP_HERZ_STRENGTH
@@ -262,7 +269,7 @@ def wants_to_shoot(
         return _can_guarantee_a_trick(player_cards, trumps)
 
     # Only Wenz, Geier and their Touts build a trumps list this short (see Game.__init__);
-    # every other mode has 14 trumps.
+    # every other mode has at least 11 trumps.
     if len(trumps) <= _WENZ_TRUMP_COUNT:
         trump_count = sum(1 for card in player_cards if card in trumps)
         return trump_count > len(trumps) / 2

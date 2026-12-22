@@ -236,6 +236,21 @@ def test_geier_ober_beat_everything_in_order_of_their_color(
     assert strongest([schellen_ober, eichel_ober], geier_trumps) == eichel_ober
 
 
+def test_colored_wenz_trump_color_beats_other_colors_but_no_unter(
+    eichel_unter, schellen_unter, gruen_ober, gruen_nine, gruen_koenig, eichel_sau
+):
+    calculator = WenzCardPowerCalculator(trump_color=Color.GRUEN)
+    trumps = [eichel_unter, schellen_unter, gruen_koenig, gruen_ober, gruen_nine]
+
+    def strongest(*cards):
+        return calculator.get_strongest_played_card(list(cards), trumps)
+
+    assert strongest(eichel_sau, gruen_nine) == gruen_nine
+    assert strongest(gruen_nine, gruen_ober) == gruen_ober
+    assert strongest(gruen_ober, gruen_koenig) == gruen_koenig
+    assert strongest(gruen_koenig, schellen_unter) == schellen_unter
+
+
 # get_stronger_card
 
 

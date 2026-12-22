@@ -1,11 +1,15 @@
 import pytest
 from unittest.mock import MagicMock
 
-from card_classes.Cards import Color
+from card_classes.Cards import Card, Color, Type
 from schafkopf_classes.Schafkopf import Schafkopf
 from system.custom_exceptions import GameNotPlayableError
 
 from game_classes.game_modes.Sauspiel import Sauspiel
+from game_classes.game_modes.ColoredGeier import ColoredGeier
+from game_classes.game_modes.ColoredGeierTout import ColoredGeierTout
+from game_classes.game_modes.ColoredWenz import ColoredWenz
+from game_classes.game_modes.ColoredWenzTout import ColoredWenzTout
 from game_classes.game_modes.Geier import Geier
 from game_classes.game_modes.GeierTout import GeierTout
 from game_classes.game_modes.Wenz import Wenz
@@ -96,8 +100,41 @@ def test_geier_is_a_wenz_with_ober_as_trumps(mode, schafkopf, player_1, geier_tr
     assert game.is_tout is (mode is GeierTout)
 
 
+@pytest.mark.parametrize(
+    "mode, high_type, low_type",
+    [
+        (ColoredWenz, Type.UNTER, Type.OBER),
+        (ColoredWenzTout, Type.UNTER, Type.OBER),
+        (ColoredGeier, Type.OBER, Type.UNTER),
+        (ColoredGeierTout, Type.OBER, Type.UNTER),
+    ],
+)
+def test_colored_games_add_the_chosen_color_to_the_trumps(
+    mode, high_type, low_type, schafkopf, player_1, monkeypatch
+):
+    asked = []
+    monkeypatch.setattr(
+        player_1,
+        "get_trump_color",
+        lambda game_mode: asked.append(game_mode) or Color.GRUEN,
+    )
+
+    game = mode(**mode.gather_kwargs(chooser=player_1, schafkopf=schafkopf))
+
+    assert asked == [mode]
+    colors = (Color.EICHEL, Color.GRUEN, Color.HERZ, Color.SCHELLEN)
+    types = (Type.SAU, Type.TEN, Type.KOENIG, low_type)
+    types += (Type.NINE, Type.EIGHT, Type.SEVEN)
+    assert game.trumps == [Card(color, high_type) for color in colors] + [
+        Card(Color.GRUEN, card_type) for card_type in types
+    ]
+    assert game.display_detail() == "Grün trump"
+    assert game.display_detail_color() is Color.GRUEN
+    assert game.is_barred_by_default
+
+
 def test_solo_gather_kwargs(schafkopf, player_1, monkeypatch):
-    monkeypatch.setattr(player_1, "get_trump_color", lambda: Color.HERZ)
+    monkeypatch.setattr(player_1, "get_trump_color", lambda game_mode: Color.HERZ)
 
     kwargs = Solo.gather_kwargs(chooser=player_1, schafkopf=schafkopf)
 
@@ -119,7 +156,7 @@ def test_solo_gather_kwargs(schafkopf, player_1, monkeypatch):
 
 
 def test_solo_tout_gather_kwargs_same_shape_as_solo(schafkopf, player_1, monkeypatch):
-    monkeypatch.setattr(player_1, "get_trump_color", lambda: Color.GRUEN)
+    monkeypatch.setattr(player_1, "get_trump_color", lambda game_mode: Color.GRUEN)
 
     solo_kwargs = Solo.gather_kwargs(chooser=player_1, schafkopf=schafkopf)
     solo_tout_kwargs = SoloTout.gather_kwargs(chooser=player_1, schafkopf=schafkopf)

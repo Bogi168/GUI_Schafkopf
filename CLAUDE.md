@@ -64,7 +64,7 @@ Each game mode lives in `game_classes/game_modes/` and is a subclass of `Game` (
 
 Instantiation uses a two-step factory: `Schafkopf.get_game` calls `game_mode.gather_kwargs(chooser, schafkopf)`, which collects all constructor arguments (including interactive player input for things like sau color or trump color), then constructs the game. Each mode's `gather_kwargs` calls `super().gather_kwargs` and then extends the dict.
 
-`Geier` is a `Wenz` subclass that only swaps the trump type (Ober), power calculator and validator. Modes with `is_barred_by_default` (Geier, Geier Tout) start crossed out in `Schafkopf.__init__`; the console has no menu to bring them back. Bots know modes by rank (`game_choice.py` mirrors the ranks), so changing ranks makes older revisions useless as benchmark baseline.
+`Geier` is a `Wenz` subclass that only swaps the trump type (Ober), power calculator and validator. `ColoredWenz` and `ColoredGeier` add a trump color through `ColoredGameMixin`, which `Solo` uses as well; bots recognise them by their 11 trumps and Wenz/Geier by their 4. Modes with `is_barred_by_default` (Geier, the colored ones and their Touts) start crossed out in `Schafkopf.__init__`; the console has no menu to bring them back. Bots know modes by rank (`_ALONE_GAMES` in `game_choice.py` mirrors the ranks), so changing ranks makes older revisions useless as benchmark baseline.
 
 ### Per-game customisation via composition
 

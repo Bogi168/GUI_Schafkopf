@@ -2,11 +2,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from card_classes.Cards import Card, Color, Type
+from card_classes.CardPowerCalculator import WenzCardPowerCalculator
+from card_classes.Cards import Card, Cards, Color, Type
 from player_classes.Player import Bot
 from player_classes.bot_strategy import (
     best_hochzeit_swap_card,
     ramsch_risk,
+    trump_strength,
     wants_to_double_game_value,
     wants_to_play_ramsch,
     wants_to_shoot,
@@ -513,6 +515,22 @@ def test_wants_to_shoot_tout_false_without_any_trumps_held(eichel_sau, sauspiel_
     hand = [eichel_sau]
 
     assert wants_to_shoot(hand, sauspiel_trumps, is_tout=True) is False
+
+
+def test_low_trumps_of_a_colored_wenz_do_not_count_as_unter():
+    calculator = WenzCardPowerCalculator(trump_color=Color.GRUEN)
+    trumps = sorted(
+        (
+            card
+            for card in Cards().full_deck
+            if card.card_type == Type.UNTER or card.card_color == Color.GRUEN
+        ),
+        key=calculator.get_card_power,
+        reverse=True,
+    )
+
+    # Two Unter and five cards of the trump color.
+    assert trump_strength(trumps[2:9], trumps) == 2 * 3 + 5 * 1
 
 
 def test_wants_to_shoot_wenz_tout_true_holding_strongest_unter_alone(

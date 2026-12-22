@@ -6,6 +6,8 @@ from player_classes.bidding_clues import STRENGTHS
 from player_classes.bot_strategy import DOUBLE_GAME_VALUE_THRESHOLD
 from player_classes.game_evaluation import (
     Stakes,
+    estimate_colored_geier,
+    estimate_colored_wenz,
     estimate_geier,
     estimate_hochzeit_partnership,
     estimate_ramsch,
@@ -42,6 +44,16 @@ def test_a_geier_is_a_wenz_with_ober():
 
     assert geier == estimate_wenz(_UNBEATABLE_WENZ, 0, _STAKES)
     assert estimate_geier(_UNBEATABLE_WENZ, 0, _STAKES).value < geier.value
+
+
+def test_colored_games_find_the_best_trump_color():
+    wenz = estimate_colored_wenz(_cards("EU GU HU SU SA SX SK SO"), 0, _STAKES)
+    geier = estimate_colored_geier(_cards("EO GO HO SO SA SX SK SU"), 0, _STAKES)
+
+    # 30 for the game, 80 for eight runners, 20 for schneider and schwarz.
+    assert wenz.color is geier.color is Color.SCHELLEN
+    assert wenz.value == geier.value == 3 * (30 + 80 + 20)
+    assert wenz.tout_value == geier.tout_value == 3 * 2 * (30 + 80)
 
 
 def test_values_follow_the_stakes():

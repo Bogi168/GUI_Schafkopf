@@ -77,10 +77,10 @@ class Panels:
         for index, color in enumerate(reversed(_SUIT_ORDER)):
             rect = pygame.Rect((0, 0), size)
             offset = index - 1.5
-            rect.center = (round(_SCREEN_CENTER_X + offset * 104), round(186 + abs(offset) ** 2 * 9))
+            rect.center = (round(_SCREEN_CENTER_X + offset * 104), round(156 + abs(offset) ** 2 * 9))
             card = Card(card_color=color, card_type=Type.OBER)
             draw_card_face(self.paint, rect, card, self.fonts, angle=round(-offset * 9))
-        self.paint.text("Schafkopf", self.fonts.hero, c.CHALK, (_SCREEN_CENTER_X, 356))
+        self.paint.text("Schafkopf", self.fonts.hero, c.CHALK, (_SCREEN_CENTER_X, 324))
 
         if pending.kind == "player_name":
             self._draw_player_name(mouse_pos)
@@ -107,8 +107,8 @@ class Panels:
         )
 
     def _draw_games(self, mouse_pos: tuple[int, int]) -> None:
-        button_w, button_h, gap, columns = 136, 46, 12, 5
-        rect = self._slate(780, 320, (_SCREEN_CENTER_X, 600))
+        button_w, button_h, gap, columns = 172, 42, 10, 4
+        rect = self._slate(780, 384, (_SCREEN_CENTER_X, 592))
         self.paint.text(
             "What may be played?",
             self.fonts.heading,
@@ -129,7 +129,7 @@ class Panels:
             button = Button(
                 rect=pygame.Rect(
                     rect.centerx - row_width // 2 + column * (button_w + gap),
-                    rect.top + 104 + row * (button_h + gap),
+                    rect.top + 98 + row * (button_h + gap),
                     button_w,
                     button_h,
                 ),
@@ -140,7 +140,7 @@ class Panels:
             self._button(button, mouse_pos)
         self._button(
             Button(
-                rect=pygame.Rect(rect.centerx - 100, rect.bottom - 74, 200, 48),
+                rect=pygame.Rect(rect.centerx - 100, rect.bottom - 70, 200, 48),
                 label="Continue",
                 value="continue",
                 # Without any game every hand would be thrown in.
@@ -234,7 +234,9 @@ class Panels:
     ) -> None:
         button_w, button_h, gap = 176, 50, 14
         amount = len(pending.options)
-        columns = 2 if amount in (2, 4) else min(3, max(1, amount))
+        # Many games to choose from would reach down to the player's cards.
+        most_columns = 4 if amount > 9 else 3
+        columns = 2 if amount in (2, 4) else min(most_columns, max(1, amount))
         rows = (amount + columns - 1) // columns
         grid_width = columns * (button_w + gap) - gap
 

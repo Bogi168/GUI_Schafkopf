@@ -2,6 +2,7 @@ from unittest.mock import MagicMock
 
 from card_classes.Cards import Color, Type
 from player_classes.Player import Bot
+from game_classes.game_modes.Solo import Solo
 from system.Renderer import ColorChoiceKind, YesNoKind
 
 
@@ -152,7 +153,7 @@ def test_get_trump_color(player_1):
     )
     player_1.renderer.ask_color.return_value = Color.HERZ
 
-    result = player_1.get_trump_color()
+    result = player_1.get_trump_color(game_mode=Solo)
 
     assert result == Color.HERZ
     player_1.game_decision_validator.get_valid_solo_color_inputs.assert_called_once_with()

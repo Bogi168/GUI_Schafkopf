@@ -382,9 +382,10 @@ class TableView:
                 self.paint.image(suit_image(color, 34), (left + 18 + index * 50, top + 108))
             return
 
-        self.paint.text(
-            state.current_game_mode, self.fonts.title, c.CHALK_YELLOW, (left, top + 48), "midleft"
-        )
+        name = state.current_game_mode
+        fits = text_width(name, self.fonts.title) <= right - left
+        font = self.fonts.title if fits else self.fonts.heading
+        self.paint.text(name, font, c.CHALK_YELLOW, (left, top + 48), "midleft")
         chooser = state.current_game_mode_chooser_seat
         partner = state.current_game_mode_partner_seat
         who = "Everyone for themselves" if chooser is None else f"{state.seat_names[chooser]} plays"
