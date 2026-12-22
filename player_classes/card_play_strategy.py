@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from card_classes.Cards import Cards, Type
-from player_classes.lookahead import think_ahead
+from player_classes.lookahead import dominates_trumps, think_ahead
 from player_classes.partner_suspicion import with_suspected_teams
 from player_classes.score_knowledge import (
     durchmarsch_candidate,
@@ -64,6 +64,29 @@ class CardPlayContext:
     # The agreed Ramsch limit as a multiple of the price before doubling
     # (None: unlimited, or no Ramsch).
     ramsch_limit_in_prices: float | None = None
+
+    @property
+    def plays_for_chooser(self) -> bool:
+        """Whether the player is on the side that chose the game.
+
+        Not the same as `is_active_team`: a shot that isn't answered makes
+        the other side the active one, but the cards don't move with it.
+        """
+
+        if self.is_solo_mode:
+            return not self.team_knowledge.teammates
+        was_flipped = bool(self.shooters) and not self.retaliators
+        return self.is_active_team != was_flipped
+
+    @property
+    def is_callsau_wanted(self) -> bool:
+        """Whether the callsau can still be forced out by leading its colour."""
+
+        return (
+            self.call_sau is not None
+            and self.call_sau not in self.played_cards_history
+            and not _call_sau_ran_away(self)
+        )
 
 
 def _remaining_unseen_cards(
@@ -143,7 +166,7 @@ def _avoid_call_sau_leads(
     cards: list[Card],
     call_sau: Card,
     player: Player,
-    is_active_team: bool,
+    plays_for_chooser: bool,
     ran_away: bool = False,
 ) -> list[Card]:
     """Cards that don't risk exposing the call sau to a Sau-Zwang.
@@ -157,7 +180,7 @@ def _avoid_call_sau_leads(
 
     if call_sau in player.player_cards:
         return [card for card in cards if card != call_sau]
-    if is_active_team or ran_away:
+    if plays_for_chooser or ran_away:
         return [card for card in cards if card.card_color != call_sau.card_color]
     return cards
 
@@ -529,7 +552,7 @@ def _choose_lead_card(
                         run_away_candidates,
                         key=lambda card: (card.card_type.points, cpc.get_card_power(card)),
                     )
-        elif not context.is_active_team and not _call_sau_ran_away(context):
+        elif not context.plays_for_chooser and context.is_callsau_wanted:
             # Seeking: lead a low card of the called colour, hoping our
             # still-unknown partner is void and can trump the Sau away.
             # Pointless once the owner has run away - the Sau can no
@@ -576,25 +599,21 @@ def _choose_lead_card(
     guaranteed_trumps = [
         card for card in trump_legal if _is_highest_remaining(card, unseen, trumps, cpc)
     ]
-    if guaranteed_trumps:
-        # Drain the opponents' trumps with a card nobody can beat.
+    is_early = context.tricks_remaining >= _EARLY_GAME_TRICKS
+    if guaranteed_trumps and (
+        context.plays_for_chooser
+        or not is_early
+        or dominates_trumps(
+            [cpc.get_card_power(c) for c in player.player_cards if c in trumps],
+            [cpc.get_card_power(c) for c in unseen if c in trumps],
+        )
+    ):
+        # Drain the opponents' trumps with a card nobody can beat. Early on
+        # that would only do the chooser's side a favour, unless we are
+        # clearly the strongest at the table.
         return max(guaranteed_trumps, key=cpc.get_card_power)
 
-    if context.is_solo_mode:
-        # In Wenz/Solo/WenzTout/SoloTout the chooser plays alone against the
-        # other three. Whoever holds the trump majority is decided by who
-        # chose the game, not by `is_active_team` - that can flip to the
-        # three-player side after a successful shoot, but the cards
-        # themselves don't move.
-        should_pull_trumps = not context.team_knowledge.teammates
-    else:
-        should_pull_trumps = context.is_active_team
-
-    if (
-        should_pull_trumps
-        and trump_legal
-        and context.tricks_remaining >= _EARLY_GAME_TRICKS
-    ):
+    if context.plays_for_chooser and trump_legal and is_early:
         # As the side likely holding the trump majority, lead trumps early
         # ("Trumpf ziehen") to draw out the opponents' trumps while we're
         # still strong. Later in the game the other rules below take over.
@@ -606,7 +625,7 @@ def _choose_lead_card(
             non_trump_legal,
             call_sau,
             player,
-            context.is_active_team,
+            context.plays_for_chooser,
             ran_away=_call_sau_ran_away(context),
         )
         if filtered:

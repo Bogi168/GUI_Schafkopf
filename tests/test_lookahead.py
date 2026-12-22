@@ -1,5 +1,6 @@
 import random
-from functools import cache
+from dataclasses import replace
+from functools import cache, partial
 
 import pytest
 
@@ -7,8 +8,9 @@ from benchmarks.bot_duel import Brain, play_deal
 from card_classes.CardPowerCalculator import SauspielCardPowerCalculator
 from player_classes import game_evaluation, lookahead
 from player_classes.card_play_strategy import choose_card_to_play
-from player_classes.hand_simulation import card_id
+from player_classes.hand_simulation import FULL_DECK, HandState, card_id
 from player_classes.lookahead import PublicView, think_ahead
+from tests.test_game_choice import _cards
 
 _MODES = ["Sauspiel", "Hochzeit", "Solo", "Wenz", "Ramsch"]
 
@@ -170,3 +172,95 @@ def test_equally_good_cards_are_compared_once(
     assert lookahead._distinct_cards(View, [nine, seven, koenig]) == [nine, koenig]
     View.unseen = [eight]
     assert lookahead._distinct_cards(View, [nine, seven]) == [nine, seven]
+
+
+def _card(name):
+    return _cards(name)[0]
+
+
+def _overrule_attempt(monkeypatch, hand, rule, other, gains=10.0, **changes):
+    """What a player leads if ``other`` looks better than the ``rule`` card by
+    ``gains`` in the imagined hands. EA is called."""
+
+    player, _, context = _first_decision("Sauspiel")
+    cards = _cards(hand)
+    player.player_cards = cards
+    context = replace(
+        context,
+        current_trick=[],
+        trick_history=[],
+        played_cards_history=[],
+        tricks_remaining=8,
+        call_sau=_card("EA"),
+        doublers=None,
+        **changes,
+    )
+    gains = gains if isinstance(gains, list) else [gains] * 10
+    results = {card_id(card): iter([0.0] * 10) for card in cards}
+    results[card_id(_card(other))] = iter(gains)
+    _with_results(monkeypatch, results)
+    monkeypatch.setattr(
+        lookahead, "_imagine_hands", lambda view: [HandState([], [], 0, 0)] * 10
+    )
+    return think_ahead(player, cards, _card(rule), context)
+
+
+_WEAK = "GO HA HX E7 EX GA G8 S7"
+_STRONG = "EO GO HO EU GU HA E7 S7"
+
+
+@pytest.mark.parametrize(
+    "for_chooser, hand, rule, other, allowed",
+    [
+        # Opponents of the chooser seek the callsau and leave the trumps alone,
+        (False, _WEAK, "E7", "G8", False),
+        (False, _WEAK, "E7", "EX", True),
+        (False, _WEAK, "GA", "GO", False),
+        (False, _WEAK, "GA", "S7", True),
+        # unless they are clearly the strongest at the table.
+        (False, _STRONG, "S7", "EO", True),
+        # The chooser's side leads no full trump into the blue and doesn't
+        # seek its own callsau.
+        (True, _WEAK, "GO", "HA", False),
+        (True, _WEAK, "GO", "E7", False),
+        (True, _WEAK, "GO", "G8", True),
+    ],
+)
+def test_some_lead_rules_always_hold(
+    monkeypatch, for_chooser, hand, rule, other, allowed
+):
+    led = _overrule_attempt(
+        monkeypatch, hand, rule, other, is_active_team=for_chooser
+    )
+
+    assert led == _card(other if allowed else rule)
+
+
+def test_drawing_trumps_takes_more_to_be_overruled(monkeypatch):
+    # 1.6 standard errors better.
+    gains = [15.0, -5.0] * 5
+    attempt = partial(_overrule_attempt, monkeypatch, _WEAK, gains=gains)
+
+    assert attempt("GO", "G8", is_active_team=True) == _card("GO")
+    assert attempt("GA", "G8", is_active_team=True) == _card("G8")
+
+
+def test_an_opponent_who_does_not_seek_is_probably_void():
+    player, _, context = _first_decision("Sauspiel", position=0)
+    view = PublicView(player, context)
+    opponent = 1
+    view._clues = []
+    view._unsought_leads = [(opponent, 0)]
+    view.played = [[] for _ in range(4)]
+    called = [
+        card for card in range(32)
+        if view.rules.suit[card] == view.rules.call_suit and card != view.rules.call_sau
+    ]
+    sides = [1, 0, 1, 0]
+    void = HandState([[], [], [], []], sides, chooser_side=1, leader=0)
+    holding = HandState([[], called[:1], [], []], sides, chooser_side=1, leader=0)
+    # The callsau owner is not expected to seek.
+    owner = HandState([[], called[:1], [], []], sides, chooser_side=0, leader=0)
+
+    assert view.likelihood(void) == view.likelihood(owner) == 1
+    assert view.likelihood(holding) < 0.5

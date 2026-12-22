@@ -39,6 +39,8 @@ def _context(
     tricks_remaining=8,
     trick_history=(),
     known_trumpless=(),
+    shooters=(),
+    retaliators=(),
 ):
     return CardPlayContext(
         current_trick=list(current_trick),
@@ -56,6 +58,8 @@ def _context(
         tricks_remaining=tricks_remaining,
         trick_history=[list(trick) for trick in trick_history],
         known_trumpless=list(known_trumpless),
+        shooters=list(shooters),
+        retaliators=list(retaliators),
     )
 
 
@@ -186,11 +190,49 @@ def test_lead_tout_chooser_plays_strongest_card(
 
 def test_lead_guaranteed_trump_is_played(eichel_ober, eichel_seven, sauspiel_trumps):
     player = _FakePlayer(player_cards=[eichel_ober, eichel_seven])
-    context = _context(trumps=sauspiel_trumps)
+    context = _context(trumps=sauspiel_trumps, is_active_team=True)
 
     result = choose_card_to_play(player, [eichel_ober, eichel_seven], context)
 
     assert result == eichel_ober
+
+
+def test_lead_opponent_draws_trumps_early_only_when_clearly_the_strongest(
+    eichel_ober, gruen_ober, herz_ober, eichel_unter, gruen_unter, herz_sau,
+    eichel_seven, sauspiel_trumps,
+):
+    context = _context(trumps=sauspiel_trumps, is_active_team=False)
+
+    weak = [eichel_ober, eichel_seven]
+    assert choose_card_to_play(_FakePlayer(player_cards=weak), weak, context) == eichel_seven
+
+    strong = [
+        eichel_ober, gruen_ober, herz_ober, eichel_unter, gruen_unter, herz_sau, eichel_seven
+    ]
+    assert choose_card_to_play(_FakePlayer(player_cards=strong), strong, context) == eichel_ober
+
+
+@pytest.mark.parametrize("answered", [False, True])
+def test_a_shot_does_not_swap_who_draws_trumps_and_who_seeks(
+    eichel_eight, schellen_sau, eichel_sau, gruen_ober, sauspiel_trumps, answered
+):
+    """Unless answered, a shot makes the opponents the active team."""
+
+    shooter, chooser = _FakePlayer([]), _FakePlayer([])
+    shots = dict(shooters=[shooter], retaliators=[chooser] if answered else [])
+    hand = [gruen_ober, schellen_sau, eichel_eight]
+
+    seeking = _context(
+        trumps=sauspiel_trumps, call_sau=eichel_sau, is_active_team=not answered, **shots
+    )
+    assert not seeking.plays_for_chooser
+    assert choose_card_to_play(_FakePlayer(player_cards=hand), hand, seeking) == eichel_eight
+
+    drawing = _context(
+        trumps=sauspiel_trumps, call_sau=eichel_sau, is_active_team=answered, **shots
+    )
+    assert drawing.plays_for_chooser
+    assert choose_card_to_play(_FakePlayer(player_cards=hand), hand, drawing) == gruen_ober
 
 
 def test_lead_active_team_draws_trump_early(eichel_sau, gruen_ober, sauspiel_trumps):

@@ -3,7 +3,8 @@
 A bot imagines how the hidden cards might be spread, plays every sensible
 card in each of these imagined hands to the end (see hand_simulation) and
 compares the results. The rules of thumb in card_play_strategy keep the last
-word unless another card is clearly better on average.
+word unless another card is clearly better on average. When leading, some of
+them always hold (see _is_against_practice).
 
 The imagined hands only build on what everybody at the table has seen, plus
 the bot's own cards: who could not follow a suit, who has shot, who behaves
@@ -57,8 +58,28 @@ _MAX_ATTEMPTS = 6 * _IMAGINED_HANDS
 _HANDS_TO_PICK_FROM = 3
 
 # Another card overrules the rules of thumb if it is better by this many
-# cents, and by more than one standard error of the comparison.
+# cents, and by this many standard errors of the comparison. Asking for 1.5
+# standard errors cost about 2 cents per Sauspiel.
 _MIN_ADVANTAGE = 1.0
+_MIN_STANDARD_ERRORS = 1.0
+# With a partner, the chooser's side draws trumps unless there is a very good
+# reason not to:
+# below 2 standard errors, leading another suit gained nothing (370 leads
+# replayed with the real hands), above it 5 cents and more.
+_MIN_STANDARD_ERRORS_AGAINST_DRAWING = 2.0
+
+# How likely an opponent of the chooser is to lead something else although
+# they could seek the callsau: whoever doesn't seek it is probably void.
+_LEADS_WITHOUT_SEEKING = 0.1
+
+# What makes an opponent of the chooser strong enough to draw trumps: this
+# many times the trumps the others hold on average, and this many that at most
+# one card can beat.
+_DOMINATING_TRUMP_SHARE = 1.5
+_DOMINATING_HIGH_TRUMPS = 2
+
+_EARLY_GAME_TRICKS = 6
+_FULL_CARD_POINTS = 10
 
 # Between equal results, prefer having more points: cents per card point.
 _POINT_VALUE = 0.05
@@ -66,6 +87,18 @@ _POINT_VALUE = 0.05
 _SAUSPIEL_PRICE = 20
 _ALONE_PRICE = 30
 _WENZ_TRUMPS = 4
+
+
+def dominates_trumps(own: list[float], others: list[float]) -> bool:
+    """Whether somebody with trumps of the powers ``own`` is clearly stronger
+    than the other three, who share the trumps ``others``."""
+
+    high = [power for power in own if sum(other > power for other in others) <= 1]
+    return (
+        len(own) >= _DOMINATING_TRUMP_SHARE * len(others) / 3
+        and len(high) >= _DOMINATING_HIGH_TRUMPS
+    )
+
 
 class PublicView:
     """What ``player`` knows, in terms of seats and card numbers.
@@ -91,6 +124,9 @@ class PublicView:
         self.points = [0] * 4
         self.tricks_won = [0] * 4
         self.ran_away = False
+        # Who led another suit while the callsau was out, and how many cards
+        # they had played before.
+        self._unsought_leads: list[tuple[int, int]] = []
         self._callsau_owner = self.seat if self.rules.call_sau in self.hand else None
         for trumpless in context.known_trumpless:
             self.void_suits[self._order.index(trumpless)].add(TRUMP_SUIT)
@@ -116,6 +152,14 @@ class PublicView:
         cards = [card_id(card) for _, card in trick]
         led = rules.suit[cards[0]]
         callsau_was_out = not any(rules.call_sau in played for played in self.played)
+        if (
+            rules.call_sau >= 0
+            and callsau_was_out
+            and not self.ran_away
+            and led != rules.call_suit
+            and seats[0] != self.seat
+        ):
+            self._unsought_leads.append((seats[0], len(self.played[seats[0]])))
         for seat, card in zip(seats, cards):
             self.played[seat].append(card)
             if rules.suit[card] != led:
@@ -270,6 +314,13 @@ class PublicView:
         likelihood = 1.0
         for seat, clue in self._clues:
             likelihood *= clue(state.hands[seat] + self.played[seat])
+        suit, called = self.rules.suit, self.rules.call_suit
+        for seat, cards_before in self._unsought_leads:
+            if state.sides[seat] == state.chooser_side:
+                continue
+            held = state.hands[seat] + self.played[seat][cards_before:]
+            if any(suit[card] == called for card in held):
+                likelihood *= _LEADS_WITHOUT_SEEKING
         return likelihood
 
 
@@ -339,13 +390,77 @@ def _result(
     )
 
 
-def _clear_advantage(gains: list[float]) -> float:
+def _is_against_practice(
+    view: PublicView, card: int, rule_card: int, context: CardPlayContext
+) -> bool:
+    """Whether leading ``card`` instead of ``rule_card`` breaks a rule that no
+    imagined hand overrules.
+
+    Imagined players know each other's cards and teams, which makes these
+    leads look better than they are: they promised 5 to 9 cents, but replayed
+    with the real hands they gained nothing or lost.
+    """
+
+    if context.is_ramsch or context.current_trick:
+        return False
+    rules = view.rules
+    is_trump = rules.suit[card] == TRUMP_SUIT
+    if context.plays_for_chooser:
+        if (
+            context.is_callsau_wanted
+            and rules.suit[card] == rules.call_suit != rules.suit[rule_card]
+        ):
+            # Seeking the own callsau only helps opponents who are void.
+            return True
+        # No Herz Sau or Zehn into the blue while the others can beat it.
+        return (
+            is_trump
+            and rules.points[card] >= _FULL_CARD_POINTS
+            and context.tricks_remaining >= _EARLY_GAME_TRICKS
+            and any(
+                rules.suit[other] == TRUMP_SUIT
+                and rules.power[other] > rules.power[card]
+                for other in view.unseen
+            )
+        )
+    if is_trump and rules.suit[rule_card] != TRUMP_SUIT:
+        # Drawing trumps is the chooser's business, unless one is clearly
+        # stronger than everybody else.
+        own, others = (
+            [rules.power[c] for c in cards if rules.suit[c] == TRUMP_SUIT]
+            for cards in (view.hand, view.unseen)
+        )
+        if not dominates_trumps(own, others):
+            return True
+    # Seek the callsau as long as it is out.
+    return (
+        context.is_callsau_wanted
+        and rules.suit[rule_card] == rules.call_suit != rules.suit[card]
+    )
+
+
+def _standard_errors_needed(
+    view: PublicView, card: int, rule_card: int, context: CardPlayContext
+) -> float:
+    suit = view.rules.suit
+    if (
+        not context.is_ramsch
+        and not context.current_trick
+        and context.plays_for_chooser
+        and not context.is_solo_mode
+        and suit[rule_card] == TRUMP_SUIT != suit[card]
+    ):
+        return _MIN_STANDARD_ERRORS_AGAINST_DRAWING
+    return _MIN_STANDARD_ERRORS
+
+
+def _clear_advantage(gains: list[float], standard_errors: float) -> float:
     """The mean of ``gains``, or 0 if it is too small or may be chance."""
 
     mean = sum(gains) / len(gains)
     variance = sum((gain - mean) ** 2 for gain in gains) / len(gains)
     standard_error = math.sqrt(variance / len(gains))
-    return mean if mean > max(_MIN_ADVANTAGE, standard_error) else 0.0
+    return mean if mean > max(_MIN_ADVANTAGE, standard_errors * standard_error) else 0.0
 
 
 def think_ahead(
@@ -364,7 +479,12 @@ def think_ahead(
     view = PublicView(player, context)
     rule_id = card_id(rule_card)
     cards_by_id = {card_id(card): card for card in legal_cards}
-    _, *alternatives = _distinct_cards(view, [rule_id, *cards_by_id])
+    _, *distinct = _distinct_cards(view, [rule_id, *cards_by_id])
+    alternatives = [
+        card
+        for card in distinct
+        if not _is_against_practice(view, card, rule_id, context)
+    ]
     if not alternatives:
         return rule_card
 
@@ -381,7 +501,8 @@ def think_ahead(
     rule_results = results(rule_id)
     advantages = {
         card: _clear_advantage(
-            [other - rule for other, rule in zip(results(card), rule_results)]
+            [other - rule for other, rule in zip(results(card), rule_results)],
+            _standard_errors_needed(view, card, rule_id, context),
         )
         for card in alternatives
     }
