@@ -38,6 +38,8 @@ class RoundManager:
         self.game_chooser: Player | None = None
         self.call_sau: Card | None = None
         self.known_trumpless: list[Player] = []
+        self.shooters: list[Player] = []
+        self.retaliators: list[Player] = []
         self.played_cards: list[Card] = []
         self.trick_history: list[list[tuple[Player, Card]]] = []
         self.amt_game_val_doubles: int = 0
@@ -72,6 +74,7 @@ class RoundManager:
         self.renderer.render_shoot_decision(player=player, shoots=shoots)
         if shoots:
             self.amt_game_val_doubles += 1
+            self.shooters.append(player)
             for prev_active_player in self.active_team.players:
                 shoots_back = prev_active_player.ask_shoot(
                     ask_shoot_back=True,
@@ -84,6 +87,7 @@ class RoundManager:
                 )
                 if shoots_back:
                     self.amt_game_val_doubles += 1
+                    self.retaliators.append(prev_active_player)
                     break
             else:
                 self.active_team = players_team
@@ -121,6 +125,8 @@ class RoundManager:
             tricks_remaining=len(player.player_cards),
             trick_history=list(self.trick_history),
             known_trumpless=list(self.known_trumpless),
+            shooters=list(self.shooters),
+            retaliators=list(self.retaliators),
         )
 
     def play_card(self, player: Player) -> None:

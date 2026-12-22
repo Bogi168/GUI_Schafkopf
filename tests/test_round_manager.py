@@ -116,6 +116,8 @@ def test_handle_shooting_shot_without_shoot_back_flips_active_team(
     assert shooting_possible is False
     assert round_manager.amt_game_val_doubles == 1
     assert round_manager.active_team == team_two_players_2
+    assert round_manager.shooters == [shooter]
+    assert round_manager.retaliators == []
     for prev_active_player in team_two_players_1.players:
         prev_active_player.ask_shoot.assert_called_once_with(
             ask_shoot_back=True, trumps=[], is_tout=False, is_ramsch=False
@@ -147,6 +149,8 @@ def test_handle_shooting_shoot_back_keeps_active_team_and_doubles_again(
     assert shooting_possible is False
     assert round_manager.amt_game_val_doubles == 2
     assert round_manager.active_team == team_two_players_1
+    assert round_manager.shooters == [shooter]
+    assert round_manager.retaliators == [shoot_back_player]
     # only the first active-team player who shoots back is asked
     shoot_back_player.ask_shoot.assert_called_once_with(
         ask_shoot_back=True, trumps=[], is_tout=False, is_ramsch=False
@@ -281,7 +285,7 @@ def test_play_card_context_includes_call_sau(
     assert context.call_sau == eichel_sau
 
 
-def test_play_card_context_includes_known_trumpless(
+def test_play_card_context_includes_public_announcements(
     team_alone_player_1, eichel_sau, eichel_ten, sauspiel_trumps
 ):
     bot = MagicMock()
@@ -299,11 +303,15 @@ def test_play_card_context_includes_known_trumpless(
         renderer=MagicMock(),
     )
     round_manager.known_trumpless = ["chooser"]
+    round_manager.shooters = ["shooter"]
+    round_manager.retaliators = ["retaliator"]
 
     round_manager.play_card(player=bot)
 
     context = bot.get_card_play_decision.call_args.kwargs["context"]
     assert context.known_trumpless == ["chooser"]
+    assert context.shooters == ["shooter"]
+    assert context.retaliators == ["retaliator"]
 
 
 def test_play_card_context_marks_solo_mode_for_one_vs_three_teams(

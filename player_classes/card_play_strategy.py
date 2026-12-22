@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from card_classes.Cards import Cards, Type
+from player_classes.partner_suspicion import with_suspected_teams
 from player_classes.score_knowledge import (
     durchmarsch_candidate,
     points_per_player,
@@ -50,6 +51,10 @@ class CardPlayContext:
     # currently only the Hochzeit chooser, who hands their single trump to
     # the partner in the swap.
     known_trumpless: list[Player]
+    # Players who shot, and players of the active team who shot back. Both
+    # announce publicly which side they are on.
+    shooters: list[Player] = field(default_factory=list)
+    retaliators: list[Player] = field(default_factory=list)
 
 
 def _remaining_unseen_cards(
@@ -411,6 +416,8 @@ def choose_card_to_play(
 
     if len(legal_cards) == 1:
         return legal_cards[0]
+
+    context = with_suspected_teams(player, context)
 
     if not context.current_trick:
         return _choose_lead_card(player=player, legal_cards=legal_cards, context=context)
