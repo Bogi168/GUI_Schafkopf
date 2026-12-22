@@ -31,9 +31,9 @@ python3 -m pytest tests/test_card_decision_validator.py
 python3 -m pytest tests/test_card_decision_validator.py::test_name
 ```
 
-**Measure whether a card-play change makes the bots stronger:**
+**Measure whether a change makes the bots stronger:**
 ```bash
-python3 -m benchmarks.bot_duel --baseline HEAD --deals 3000 [--mode Solo]
+python3 -m benchmarks.bot_duel --baseline HEAD --deals 3000 [--part cards|bidding] [--mode Solo] [--unit]
 ```
 
 ## Testing
@@ -50,9 +50,11 @@ After completing any meaningful unit of work — a bug fix, a new feature, a ref
 
 ## Architecture
 
-The game is orchestrated by `schafkopf_classes/Schafkopf.py`, which owns the main loop, deals cards, collects game-mode choices, and fires `game.play_game()`. One human `Player` and three `Bot` instances are created at startup; the `Bot` subclass overrides every decision method with heuristics from `player_classes/bot_strategy.py` (game choosing, mode/color selection, Hochzeit partnering and swap, shooting, doubling) and `player_classes/card_play_strategy.py` (card play). `player_classes/score_knowledge.py` tells a bot the score as far as it can know it, and `player_classes/partner_suspicion.py` lets it act on a hunch about the callsau owner before `team_knowledge.py` has proof.
+The game is orchestrated by `schafkopf_classes/Schafkopf.py`, which owns the main loop, deals cards, collects game-mode choices, and fires `game.play_game()`. One human `Player` and three `Bot` instances are created at startup; the `Bot` subclass overrides every decision method with `player_classes/game_choice.py` (which game to play, accepting a Hochzeit or Ramsch), `player_classes/bot_strategy.py` (rules of thumb for doubling, shooting, the called Sau and the Hochzeit swap) and `player_classes/card_play_strategy.py` (card play). `player_classes/score_knowledge.py` tells a bot the score as far as it can know it, and `player_classes/partner_suspicion.py` lets it act on a hunch about the callsau owner before `team_knowledge.py` has proof.
 
-The rules of thumb only propose a card. `player_classes/lookahead.py` then imagines 40 ways the hidden cards may be spread, plays every sensible card to the end in each and overrules the proposal if another card is clearly better. It runs on `player_classes/hand_simulation.py`, a number-based copy of the game rules: a change to the validators, card powers or scoring must be mirrored there (`tests/test_hand_simulation.py` compares the moves and trick winners). Tests that play whole hands lower `lookahead._IMAGINED_HANDS` to stay fast. New card-play modules belong into `_STRATEGY_MODULES` of the benchmark.
+Games are chosen by expected value: `player_classes/game_evaluation.py` plays every playable game to the end in 60 imagined deals (respecting table position, stakes and who doubled) and `game_choice.py` picks the best one if it beats passing. Passing has a value of its own (others play, or a Ramsch follows). Its constants (`_SAUSPIEL_OVERESTIMATE`, `_RAMSCH_CHANCES`, ...) are measured, so they need recalibrating when the card play in `hand_simulation.py` changes much. One exception to expected value: a hand with exactly one trump always offers a Hochzeit.
+
+The rules of thumb only propose a card. `player_classes/lookahead.py` then imagines 40 ways the hidden cards may be spread, plays every sensible card to the end in each and overrules the proposal if another card is clearly better. Hands that go with the bidding are preferred (`player_classes/bidding_clues.py`). It runs on `player_classes/hand_simulation.py`, a number-based copy of the game rules: a change to the validators, card powers or scoring must be mirrored there (`tests/test_hand_simulation.py` compares the moves and trick winners). Tests that play whole hands lower `lookahead._IMAGINED_HANDS` and `game_evaluation._IMAGINED_DEALS` to stay fast. The way the imagined players choose their cards decides the quality of both the bidding and the card play. New bot modules belong into `_STRATEGY_MODULES` of the benchmark.
 
 Bots may only use their own hand and public information (`CardPlayContext`), never other players' cards; `tests/test_bot_duel.py` enforces this. Good play differs between game modes, so measure a new card-play rule per mode and role with `benchmarks/bot_duel.py` (candidate against three bots of an earlier revision, on identical deals) and enable it only where it helps. Confirm on other seeds (`--first-seed`) than the ones used for tuning.
 

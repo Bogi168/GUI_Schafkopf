@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from player_classes import lookahead
+from player_classes import game_evaluation, lookahead
 from player_classes.Player import Bot
 from schafkopf_classes.Schafkopf import Schafkopf
 
@@ -19,6 +19,7 @@ from schafkopf_classes.Schafkopf import Schafkopf
 @pytest.fixture(autouse=True)
 def quick_thinking(monkeypatch):
     monkeypatch.setattr(lookahead, "_IMAGINED_HANDS", 10)
+    monkeypatch.setattr(game_evaluation, "_IMAGINED_DEALS", 10)
 
 
 def _all_bot_schafkopf() -> Schafkopf:

@@ -1,19 +1,33 @@
 """Tests for the strength benchmark, and for the bots playing fair."""
 
+import ast
 import math
 import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
-from benchmarks.bot_duel import Gain, duel, load_strategy, mean_and_margin, play_deal, report
-from player_classes import lookahead
+from benchmarks import bot_duel
+from benchmarks.bot_duel import (
+    Brain,
+    Gain,
+    duel,
+    load_brain,
+    mean_and_margin,
+    pick_part,
+    play_deal,
+    report,
+)
+from player_classes import game_evaluation, lookahead
+from player_classes.Player import Bot
 from player_classes.card_play_strategy import choose_card_to_play
 
 
 @pytest.fixture(autouse=True)
 def quick_thinking(monkeypatch):
     monkeypatch.setattr(lookahead, "_IMAGINED_HANDS", 10)
+    monkeypatch.setattr(game_evaluation, "_IMAGINED_DEALS", 10)
 
 
 def _first_legal(player, legal_cards, context):
@@ -21,29 +35,29 @@ def _first_legal(player, legal_cards, context):
 
 
 def test_play_deal_is_reproducible_and_zero_sum():
-    first = play_deal(3, [choose_card_to_play] * 4)
+    first = play_deal(3, [Brain(choose_card_to_play)] * 4)
 
     assert first is not None
-    assert first == play_deal(3, [choose_card_to_play] * 4)
+    assert first == play_deal(3, [Brain(choose_card_to_play)] * 4)
     assert sum(first.money) == 0
 
 
 def test_play_deal_skips_other_modes():
-    mode = play_deal(3, [choose_card_to_play] * 4).mode
+    mode = play_deal(3, [Brain(choose_card_to_play)] * 4).mode
 
-    assert play_deal(3, [choose_card_to_play] * 4, only_mode=mode) is not None
-    assert play_deal(3, [choose_card_to_play] * 4, only_mode="Other") is None
+    assert play_deal(3, [Brain(choose_card_to_play)] * 4, only_mode=mode) is not None
+    assert play_deal(3, [Brain(choose_card_to_play)] * 4, only_mode="Other") is None
 
 
 def test_a_strategy_gains_nothing_over_itself():
-    gains = duel(range(10), choose_card_to_play, choose_card_to_play)
+    gains = duel(range(10), Brain(choose_card_to_play), Brain(choose_card_to_play))
 
     assert gains
     assert all(gain.overall == 0 for gain in gains)
 
 
 def test_a_reckless_strategy_does_worse():
-    gains = duel(range(60), _first_legal, choose_card_to_play)
+    gains = duel(range(60), Brain(_first_legal), Brain(choose_card_to_play))
 
     assert sum(gain.overall for gain in gains) < 0
 
@@ -91,21 +105,64 @@ def test_bots_never_look_at_the_other_hands():
 
     played_modes = Counter()
     for seed in range(1000):
-        deal = play_deal(seed, [_first_legal] * 4)
+        deal = play_deal(seed, [Brain(_first_legal)] * 4)
         if deal is not None and played_modes[deal.mode] < 5:
-            play_deal(seed, [fair_strategy] * 4)
+            play_deal(seed, [Brain(fair_strategy)] * 4)
             played_modes[deal.mode] += 1
 
     assert {"Sauspiel", "Hochzeit", "Solo", "Ramsch", "Wenz"} <= set(played_modes)
 
 
-def test_load_strategy_keeps_the_revisions_apart():
+def test_load_brain_keeps_the_revisions_apart():
     """The old card play must not pick up helpers of the working copy, nor
     leave its own behind."""
 
-    baseline = load_strategy("HEAD")
+    baseline = load_brain("HEAD")
 
-    assert baseline is not choose_card_to_play
-    helper = baseline.__globals__["with_suspected_teams"]
+    assert baseline.cards is not choose_card_to_play
+    assert baseline.bot is not Bot
+    helper = baseline.cards.__globals__["with_suspected_teams"]
     assert helper is not choose_card_to_play.__globals__["with_suspected_teams"]
     assert sys.modules["player_classes.lookahead"] is lookahead
+
+
+def test_strategy_modules_are_loaded_after_what_they_import():
+    """Otherwise an old bot would silently use modules of the working copy."""
+
+    loaded = set()
+    for name in bot_duel._STRATEGY_MODULES:
+        source = Path(f"player_classes/{name}.py").read_text()
+        imported = {
+            node.module.removeprefix("player_classes.")
+            for node in ast.parse(source).body  # leaves out TYPE_CHECKING blocks
+            if isinstance(node, ast.ImportFrom)
+            and (node.module or "").startswith("player_classes.")
+        }
+        assert imported & set(bot_duel._STRATEGY_MODULES) <= loaded, name
+        loaded.add(name)
+
+
+def test_pick_part_upgrades_only_that_part():
+    class OtherBot(Bot):
+        pass
+
+    candidate, baseline = Brain(choose_card_to_play), Brain(_first_legal, OtherBot)
+
+    assert pick_part("all", candidate, baseline) == candidate
+    assert pick_part("cards", candidate, baseline) == Brain(
+        choose_card_to_play, OtherBot
+    )
+    assert pick_part("bidding", candidate, baseline) == Brain(_first_legal, Bot)
+
+
+def test_a_bot_that_never_plays_does_worse():
+    class Timid(Bot):
+        def ask_want_choose_game(self, players_who_want_to_play_count):
+            return False
+
+    gains = duel(
+        range(60), Brain(_first_legal, Timid), Brain(_first_legal), in_units=True
+    )
+
+    assert len(gains) == 60  # hands that are thrown in count as well
+    assert sum(gain.overall for gain in gains) != 0

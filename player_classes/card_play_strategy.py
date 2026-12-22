@@ -58,6 +58,9 @@ class CardPlayContext:
     retaliators: list[Player] = field(default_factory=list)
     # Everybody in playing order, starting with the leader of this trick.
     table_order: list[Player] = field(default_factory=list)
+    # Who plays the game, and who doubled its value before (None: unknown).
+    game_chooser: Player | None = None
+    doublers: list[Player] | None = None
 
 
 def _remaining_unseen_cards(

@@ -6,8 +6,9 @@ compares the results. The rules of thumb in card_play_strategy keep the last
 word unless another card is clearly better on average.
 
 The imagined hands only build on what everybody at the table has seen, plus
-the bot's own cards: who could not follow a suit, who has shot, and who
-behaves like the callsau owner (see partner_suspicion).
+the bot's own cards: who could not follow a suit, who has shot, who behaves
+like the callsau owner (see partner_suspicion) and what the bidding gave away
+(see bidding_clues).
 """
 
 from __future__ import annotations
@@ -16,6 +17,14 @@ import math
 import random
 from typing import TYPE_CHECKING
 
+from player_classes.bidding_clues import (
+    Clue,
+    doubling_clue,
+    passed_before_sauspiel,
+    sauspiel_clue,
+    solo_clue,
+    wenz_clue,
+)
 from player_classes.hand_simulation import (
     CHOOSERLESS,
     FULL_DECK,
@@ -43,6 +52,9 @@ _IMAGINED_HANDS = 40
 # Give up on imagining when the constraints leave next to nothing.
 _MIN_IMAGINED_HANDS = 8
 _MAX_ATTEMPTS = 6 * _IMAGINED_HANDS
+# This many times more hands are imagined first, and those that go best with
+# the bidding are kept (see bidding_clues).
+_HANDS_TO_PICK_FROM = 3
 
 # Another card overrules the rules of thumb if it is better by this many
 # cents, and by more than one standard error of the comparison.
@@ -53,12 +65,7 @@ _POINT_VALUE = 0.05
 
 _SAUSPIEL_PRICE = 20
 _ALONE_PRICE = 30
-
-# Whoever plays a Solo most likely started with at least this many trumps.
-# Assuming so makes the defenders stronger (+19 instead of +15 cents); the
-# same idea gained nothing in Sauspiel and Wenz.
-_SOLO_CHOOSER_TRUMPS = 6
-
+_WENZ_TRUMPS = 4
 
 class PublicView:
     """What ``player`` knows, in terms of seats and card numbers.
@@ -101,6 +108,7 @@ class PublicView:
         self._sides: list[int] = []
         self._chooser_side = CHOOSERLESS
         self._work_out_sides(player, context)
+        self._clues = self._gather_clues(context)
 
     def _watch_trick(self, trick: list[tuple[Player, Card]]) -> None:
         rules = self.rules
@@ -230,30 +238,56 @@ class PublicView:
             ran_away=self.ran_away or runs_away,
         )
 
-    def has_likely_solo_hand(self, state: HandState) -> bool:
-        """Whether the imagined Solo player had a hand to play a Solo with."""
+    def _gather_clues(self, context: CardPlayContext) -> list[tuple[int, Clue]]:
+        """What each seat's bidding says about the hand it was dealt."""
 
-        if self._chooser is None or self._chooser == self.seat:
-            return True
-        hand = state.hands[self._chooser] + self.played[self._chooser]
-        trumps = sum(self.rules.suit[card] == TRUMP_SUIT for card in hand)
-        return trumps >= _SOLO_CHOOSER_TRUMPS
+        clues: list[tuple[int, Clue]] = []
+        if context.doublers is not None:
+            # The swap changes the hands of a Hochzeit, but only by a card.
+            clues += [
+                (seat, doubling_clue(other in context.doublers))
+                for seat, other in enumerate(self._order)
+            ]
+        chooser = context.game_chooser
+        if chooser is not None and not context.known_trumpless:
+            seat = self._order.index(chooser)
+            if context.call_sau is not None:
+                clues.append((seat, sauspiel_clue(self.rules)))
+                clues += [
+                    (other_seat, passed_before_sauspiel)
+                    for other_seat, other in enumerate(self._order)
+                    if other.table_position < chooser.table_position
+                ]
+            elif len(context.trumps) == _WENZ_TRUMPS:
+                clues.append((seat, wenz_clue(self.rules)))
+            else:
+                clues.append((seat, solo_clue(self.rules)))
+        return [(seat, clue) for seat, clue in clues if seat != self.seat]
+
+    def likelihood(self, state: HandState) -> float:
+        """How well an imagined hand goes with the bidding."""
+
+        likelihood = 1.0
+        for seat, clue in self._clues:
+            likelihood *= clue(state.hands[seat] + self.played[seat])
+        return likelihood
 
 
-def _imagine_hands(view: PublicView, is_color_solo: bool) -> list[HandState]:
-    hands: list[HandState] = []
-    for attempt in range(_MAX_ATTEMPTS):
+def _imagine_hands(view: PublicView) -> list[HandState]:
+    wanted = _IMAGINED_HANDS * _HANDS_TO_PICK_FROM
+    hands: list[tuple[float, HandState]] = []
+    for _ in range(_MAX_ATTEMPTS):
         hand = view.imagine_hand()
         if hand is None:
             continue
-        # Don't insist forever: people do play adventurous Solos.
-        is_picky = is_color_solo and attempt < _MAX_ATTEMPTS // 2
-        if is_picky and not view.has_likely_solo_hand(hand):
-            continue
-        hands.append(hand)
-        if len(hands) == _IMAGINED_HANDS:
+        likelihood = view.likelihood(hand)
+        if likelihood:
+            # The highest of these make a weighted sample.
+            hands.append((random.random() ** (1 / likelihood), hand))
+        if len(hands) == wanted:
             break
-    return hands
+    hands.sort(key=lambda weighted: weighted[0], reverse=True)
+    return [hand for _, hand in hands[:_IMAGINED_HANDS]]
 
 
 def _distinct_cards(view: PublicView, cards: list[int]) -> list[int]:
@@ -332,8 +366,7 @@ def think_ahead(
     if not alternatives:
         return rule_card
 
-    is_color_solo = context.is_solo_mode and len(context.trumps) > 4
-    imagined_hands = _imagine_hands(view, is_color_solo)
+    imagined_hands = _imagine_hands(view)
     if len(imagined_hands) < _MIN_IMAGINED_HANDS:
         return rule_card
 

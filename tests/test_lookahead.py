@@ -1,10 +1,11 @@
 import random
+from functools import cache
 
 import pytest
 
-from benchmarks.bot_duel import play_deal
+from benchmarks.bot_duel import Brain, play_deal
 from card_classes.CardPowerCalculator import SauspielCardPowerCalculator
-from player_classes import lookahead
+from player_classes import game_evaluation, lookahead
 from player_classes.card_play_strategy import choose_card_to_play
 from player_classes.hand_simulation import card_id
 from player_classes.lookahead import PublicView, think_ahead
@@ -16,13 +17,14 @@ def _first_legal(player, legal_cards, context):
     return legal_cards[0]
 
 
+@cache
 def _deals(mode, amount):
     """The first ``amount`` deals the bots play as ``mode``."""
 
     seeds = (
         seed
         for seed in range(5000)
-        if play_deal(seed, [_first_legal] * 4, only_mode=mode) is not None
+        if play_deal(seed, [Brain(_first_legal)] * 4, only_mode=mode) is not None
     )
     return [next(seeds) for _ in range(amount)]
 
@@ -35,6 +37,7 @@ def _others(context):
 @pytest.fixture(autouse=True)
 def quick_thinking(monkeypatch):
     monkeypatch.setattr(lookahead, "_IMAGINED_HANDS", 10)
+    monkeypatch.setattr(game_evaluation, "_IMAGINED_DEALS", 10)
 
 
 @pytest.mark.parametrize("mode", _MODES)
@@ -58,7 +61,7 @@ def test_swapping_hidden_cards_never_changes_a_decision(mode):
         return decision
 
     for seed in _deals(mode, 3):
-        assert play_deal(seed, [strategy] * 4).mode == mode
+        assert play_deal(seed, [Brain(strategy)] * 4).mode == mode
 
 
 @pytest.mark.parametrize("mode", _MODES)
@@ -92,7 +95,7 @@ def test_imagined_hands_fit_what_is_known_and_allow_the_truth(mode):
         return random.choice(legal_cards)
 
     for seed in _deals(mode, 8):
-        play_deal(seed, [strategy] * 4)
+        play_deal(seed, [Brain(strategy)] * 4)
 
 
 def _first_decision(mode, position=0):
@@ -104,7 +107,7 @@ def _first_decision(mode, position=0):
         decisions.append((player, list(player.player_cards), legal_cards, context))
         return legal_cards[0]
 
-    play_deal(_deals(mode, 1)[0], [strategy] * 4)
+    play_deal(_deals(mode, 1)[0], [Brain(strategy)] * 4)
     player, hand, legal_cards, context = decisions[position]
     player.player_cards = hand
     return player, legal_cards, context

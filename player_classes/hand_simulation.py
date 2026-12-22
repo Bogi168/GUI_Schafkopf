@@ -129,45 +129,90 @@ def legal_cards(rules: CardRules, state: HandState, hand: list[int]) -> list[int
     return hand
 
 
+def _is_highest_left(rules: CardRules, state: HandState, card: int) -> bool:
+    """Whether nobody still holds a stronger card of the same suit."""
+
+    suit, power = rules.suit, rules.power
+    own_suit, own_power = suit[card], power[card]
+    return not any(
+        suit[other] == own_suit and power[other] > own_power
+        for hand in state.hands
+        for other in hand
+    )
+
+
 def _choose_lead(
     rules: CardRules, state: HandState, seat: int, legal: list[int], top_trump: int
 ) -> int:
     suit, power = rules.suit, rules.power
     trumps = [card for card in legal if suit[card] == TRUMP_SUIT]
     plain = [card for card in legal if suit[card] != TRUMP_SUIT]
-    is_ramsch = state.chooser_side == CHOOSERLESS
-    on_chooser_side = state.sides[seat] == state.chooser_side
-
-    if not is_ramsch:
-        if trumps:
-            best = max(trumps, key=power.__getitem__)
-            is_early = len(state.hands[seat]) > _LATE_HAND_SIZE
-            if best == top_trump or (on_chooser_side and is_early):
-                return best
-        if plain:
-            if not on_chooser_side and not state.ran_away:
-                # Seek the callsau while it is still out.
-                called = [card for card in plain if suit[card] == rules.call_suit]
-                if called and any(rules.call_sau in hand for hand in state.hands):
-                    return min(called, key=_POINTS.__getitem__)
-            saus = [
-                card for card in plain if _POINTS[card] == 11 and card != rules.call_sau
-            ]
-            if saus:
-                return saus[0]
-            plain = [card for card in plain if card != rules.call_sau] or plain
-    if plain:
-        lengths = [0] * 5
-        for card in plain:
-            lengths[suit[card]] += 1
+    if not plain:
+        if state.chooser_side == CHOOSERLESS:
+            return min(trumps, key=lambda c: (_POINTS[c], power[c]))
+    elif state.chooser_side == CHOOSERLESS:
+        lengths = _suit_lengths(rules, plain)
         return min(plain, key=lambda c: (_POINTS[c], lengths[suit[c]], power[c]))
-    return min(trumps, key=lambda c: (_POINTS[c], power[c]))
+
+    own_side = state.sides[seat]
+    on_chooser_side = own_side == state.chooser_side
+    if trumps and on_chooser_side:
+        # Draw trumps, but only while an opponent has any.
+        opponents_have_trumps = any(
+            suit[card] == TRUMP_SUIT
+            for hand, side in zip(state.hands, state.sides)
+            if side != own_side
+            for card in hand
+        )
+        if opponents_have_trumps:
+            if top_trump in trumps:
+                return top_trump
+            is_early = len(state.hands[seat]) > _LATE_HAND_SIZE
+            if is_early or state.sides.count(own_side) == 1:
+                return min(
+                    trumps, key=lambda c: (_POINTS[c] >= _FULL_CARD_POINTS, power[c])
+                )
+    if not plain:
+        return min(trumps, key=lambda c: (_POINTS[c], power[c]))
+
+    if not on_chooser_side and not state.ran_away:
+        # Seek the callsau while it is still out.
+        called = [card for card in plain if suit[card] == rules.call_suit]
+        if called and any(rules.call_sau in hand for hand in state.hands):
+            return min(called, key=_POINTS.__getitem__)
+    plain = [card for card in plain if card != rules.call_sau] or plain
+    lengths = _suit_lengths(rules, plain)
+    standing = [
+        card
+        for card in plain
+        if card != rules.call_sau and _is_highest_left(rules, state, card)
+    ]
+    if standing:
+        return max(standing, key=lambda c: (lengths[suit[c]], _POINTS[c]))
+    # The chooser works on a long suit, the others look for a void.
+    direction = -1 if on_chooser_side else 1
+    return min(
+        plain,
+        key=lambda c: (
+            _POINTS[c] >= _FULL_CARD_POINTS,
+            direction * lengths[suit[c]],
+            _POINTS[c],
+            power[c],
+        ),
+    )
+
+
+def _suit_lengths(rules: CardRules, cards: list[int]) -> list[int]:
+    lengths = [0] * 5
+    for card in cards:
+        lengths[rules.suit[card]] += 1
+    return lengths
 
 
 def _choose_follow(
     rules: CardRules, state: HandState, seat: int, legal: list[int], top_trump: int
 ) -> int:
-    power, beats = rules.power, rules.beats
+    power, beats, sides = rules.power, rules.beats, state.sides
     trick = state.trick
     best, best_position = trick[0], 0
     trick_points = 0
@@ -175,7 +220,6 @@ def _choose_follow(
         trick_points += _POINTS[card]
         if position and beats(card, best):
             best, best_position = card, position
-    is_last = len(trick) == 3
     winners = [card for card in legal if beats(card, best)]
 
     if state.chooser_side == CHOOSERLESS:
@@ -184,39 +228,54 @@ def _choose_follow(
             return max(losers, key=lambda c: (_POINTS[c], power[c]))
         return min(winners, key=lambda c: (_POINTS[c], -power[c]))
 
-    if state.sides[(state.leader + best_position) % 4] == state.sides[seat]:
-        is_safe = is_last or (
+    own_side = sides[seat]
+    no_opponent_follows = all(
+        sides[(state.leader + position) % 4] == own_side
+        for position in range(len(trick) + 1, 4)
+    )
+    if sides[(state.leader + best_position) % 4] == own_side:
+        is_safe = no_opponent_follows or (
             rules.suit[best] == TRUMP_SUIT
             and (top_trump < 0 or power[best] > power[top_trump])
         )
         if is_safe:
-            gifts = [card for card in legal if not _IS_OBER_OR_UNTER[card]]
+            gifts = [card for card in legal if rules.suit[card] != TRUMP_SUIT] or [
+                card for card in legal if not _IS_OBER_OR_UNTER[card]
+            ]
             if gifts:
                 return max(gifts, key=_POINTS.__getitem__)
     elif winners:
-        if is_last:
+        cheapest = min(winners, key=power.__getitem__)
+        if no_opponent_follows:
             full = [card for card in winners if _POINTS[card] >= _FULL_CARD_POINTS]
             if full:
                 return max(full, key=_POINTS.__getitem__)
             if trick_points:
-                return min(winners, key=power.__getitem__)
-        cheapest = min(winners, key=power.__getitem__)
-        if trick_points >= _FULL_CARD_POINTS:
-            return top_trump if top_trump in winners else cheapest
-        if trick_points >= _POINTS[cheapest] and not is_last:
+                return cheapest
+        if rules.suit[cheapest] != TRUMP_SUIT and sides.count(own_side) > 1:
+            highest = max(winners, key=power.__getitem__)
+            if _is_highest_left(rules, state, highest):
+                return highest
+        if trick_points >= _FULL_CARD_POINTS or (
+            trick_points >= _POINTS[cheapest] and not no_opponent_follows
+        ):
             return cheapest
     plain = [card for card in legal if rules.suit[card] != TRUMP_SUIT] or legal
-    return min(plain, key=lambda c: (_POINTS[c], power[c]))
+    # Keep the cards that will win a trick later.
+    return min(
+        plain,
+        key=lambda c: (_is_highest_left(rules, state, c), _POINTS[c], power[c]),
+    )
 
 
-def play_out(rules: CardRules, state: HandState, first_card: int) -> HandState:
-    """Plays ``first_card`` for whoever is to act and the rest of the hand by
-    rules of thumb. Changes and returns ``state``."""
+def play_out(rules: CardRules, state: HandState, first_card: int | None) -> HandState:
+    """Plays ``first_card`` (if any) for whoever is to act and the rest of the
+    hand by rules of thumb. Changes and returns ``state``."""
 
     hands, suit = state.hands, rules.suit
     outstanding = {card for hand in hands for card in hand}
     trumps = [card for card in rules.trumps_by_power if card in outstanding]
-    next_card: int | None = first_card
+    next_card = first_card
     while True:
         seat = (state.leader + len(state.trick)) % 4
         hand = hands[seat]
@@ -261,7 +320,12 @@ def finish_trick(rules: CardRules, state: HandState) -> None:
     state.trick = []
 
 
-def team_result(own_points: int, is_active: bool, game_price: int) -> int:
+def team_result(
+    own_points: int,
+    is_active: bool,
+    game_price: int,
+    schneider_price: int = _SCHNEIDER_PRICE,
+) -> int:
     """Cents won or lost, leaving out runners and doubles: they are the same
     whichever card is played."""
 
@@ -270,9 +334,9 @@ def team_result(own_points: int, is_active: bool, game_price: int) -> int:
     winner_is_active = is_active == won
     value = game_price
     if winner_points >= _SCHNEIDER_POINTS + winner_is_active:
-        value += _SCHNEIDER_PRICE
+        value += schneider_price
     if winner_points == _ALL_POINTS:
-        value += _SCHNEIDER_PRICE
+        value += schneider_price
     return value if won else -value
 
 

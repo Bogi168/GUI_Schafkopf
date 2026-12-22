@@ -4,16 +4,18 @@ from card_classes.Cards import Color, Type
 from system.Renderer import YesNoKind, ColorChoiceKind
 from player_classes.bot_strategy import (
     best_hochzeit_swap_card,
-    best_sau_color,
-    best_trump_color,
-    choose_preferred_game_mode,
     wants_to_double_game_value,
-    wants_to_partner_hochzeit,
-    wants_to_play,
-    wants_to_play_ramsch,
     wants_to_shoot,
 )
 from player_classes.card_play_strategy import choose_card_to_play
+from player_classes.game_choice import (
+    HandValue,
+    accepts_hochzeit,
+    accepts_ramsch,
+    choose_game_mode,
+    wants_to_play,
+)
+from player_classes.game_evaluation import Stakes
 import random
 
 if TYPE_CHECKING:
@@ -48,6 +50,13 @@ class Player:
         self.player_cards: list[Card] = []
         self.collected_cards: list[Card] = []
         self.money: int = 0
+        # Set for every hand (see Schafkopf.prepare_players): the place in the
+        # playing order, 0 leads the first trick, and the agreed prices.
+        self.table_position: int = 0
+        self.stakes: Stakes = Stakes()
+        # Table positions of everybody who doubled the game value; None while
+        # that is unknown.
+        self.doublers: tuple[int, ...] | None = None
 
     def __repr__(self) -> str:
         return self.player_name
@@ -257,6 +266,7 @@ class Bot(Player):
             renderer=renderer,
             game_decision_validator=game_decision_validator,
         )
+        self._valued_hand: tuple[object, HandValue] | None = None
 
     @property
     def is_bot(self) -> bool:
@@ -265,15 +275,34 @@ class Bot(Player):
     def ask_double_game_value(self) -> bool:
         return wants_to_double_game_value(player_cards=self.player_cards)
 
+    def _hand_value(self) -> HandValue:
+        """What the current hand is worth, remembered until it changes."""
+
+        key = (
+            tuple(self.player_cards),
+            self.table_position,
+            self.stakes,
+            self.doublers,
+        )
+        if self._valued_hand is None or self._valued_hand[0] != key:
+            self._valued_hand = (
+                key,
+                HandValue(
+                    player_cards=self.player_cards,
+                    position=self.table_position,
+                    stakes=self.stakes,
+                    doublers=self.doublers,
+                    call_colors=self.game_decision_validator.get_valid_call_sau_colors(
+                        player_cards=self.player_cards
+                    ),
+                ),
+            )
+        return self._valued_hand[1]
+
     def ask_want_choose_game(self, players_who_want_to_play_count: int) -> bool:
-        validator = self.game_decision_validator
         return wants_to_play(
-            player_cards=self.player_cards,
+            hand=self._hand_value(),
             players_who_want_to_play_count=players_who_want_to_play_count,
-            baseline_mode_playable=(
-                validator.is_sauspiel_playable(player_cards=self.player_cards)
-                or validator.is_hochzeit_playable(player_cards=self.player_cards)
-            ),
         )
 
     def choose_game_mode(
@@ -284,27 +313,27 @@ class Bot(Player):
         valid = self.game_decision_validator.get_valid_game_mode_decisions(
             prev_game_mode=prev_game_mode, player_cards=self.player_cards
         )
-        return choose_preferred_game_mode(
-            player_cards=self.player_cards,
+        return choose_game_mode(
+            hand=self._hand_value(),
             options=valid,
             can_pass=quitting_possible,
         )
 
     def get_sau_color(self) -> Color:
-        valid = self.game_decision_validator.get_valid_call_sau_color_inputs(
-            player_cards=self.player_cards
-        )
-        return best_sau_color(player_cards=self.player_cards, options=valid)
+        sauspiel = self._hand_value().sauspiel
+        assert sauspiel is not None and sauspiel.color is not None
+        return sauspiel.color
 
     def get_trump_color(self) -> Color:
-        valid = self.game_decision_validator.get_valid_solo_color_inputs()
-        return best_trump_color(player_cards=self.player_cards, options=valid)
+        color = self._hand_value().solo.color
+        assert color is not None
+        return color
 
     def ask_for_hochzeit(self) -> bool:
-        return wants_to_partner_hochzeit(player_cards=self.player_cards)
+        return accepts_hochzeit(self._hand_value())
 
     def ask_for_ramsch(self) -> bool:
-        return wants_to_play_ramsch(player_cards=self.player_cards)
+        return accepts_ramsch(self._hand_value())
 
     def get_card_swap_decision(
         self,

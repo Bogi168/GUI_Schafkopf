@@ -1,4 +1,7 @@
-"""Heuristics used by Bot players to make game-choosing decisions."""
+"""Rules of thumb for the bots' smaller decisions before the first card.
+
+Which game to play is decided by expected value, see game_choice.
+"""
 
 from __future__ import annotations
 
@@ -8,7 +11,6 @@ from card_classes.Cards import Color, Type
 
 if TYPE_CHECKING:
     from card_classes.Cards import Card
-    from game_classes.Game import Game
 
 
 # Approximate strength contributions of card types for a "normal" game
@@ -17,17 +19,6 @@ _OBER_STRENGTH = 3.0
 _UNTER_STRENGTH = 2.0
 _TRUMP_HERZ_STRENGTH = 1.0
 _SAU_STRENGTH = 1.5
-
-# Minimum hand strength to volunteer with a hand that is at best
-# Sauspiel material (see wants_to_play).
-_WANT_TO_PLAY_THRESHOLD = 8.0
-
-# Strength alone can be reached with two Obers and two Saus - only two
-# trumps. Measured over thousands of simulated games, such Sauspiele are
-# coin flips (2 trumps won 43%, 3 trumps 52%), while 4+ trumps won 62-94%.
-# A hand with exactly one trump always offers a Hochzeit instead.
-_SAUSPIEL_MIN_TRUMPS = 4
-_HOCHZEIT_CHOOSER_TRUMPS = 1
 
 # Doubling the game value happens after seeing only the first half of the
 # hand (4 of 8 cards) and amplifies this player's final outcome, win or
@@ -38,55 +29,7 @@ _HOCHZEIT_CHOOSER_TRUMPS = 1
 # correlation that opponents double exactly when they are strong (and you
 # are about to lose) - doubling is a shared multiplier, so that correlation
 # matters. The best response settles here.
-_DOUBLE_GAME_VALUE_THRESHOLD = 5.0
-
-# Solo viability, measured over thousands of simulated bot games: the
-# chooser's trump count dominates the outcome (5 trumps won 24%, 6 trumps
-# 54%, 7 trumps 87%). Six-trump solos are only profitable when the trump
-# quality and side aces make up for the missing trump: Obers plus non-trump
-# Saus of at least _SOLO_SIX_TRUMP_QUALITY.
-_SOLO_MIN_TRUMPS = 7
-_SOLO_SIX_TRUMP_QUALITY = 3
-
-# Accepting a Hochzeit means carrying the partner team almost alone: the
-# game chooser hands over their single trump and contributes points, but no
-# further trump support. That needs a hand clearly stronger than a normal
-# want-to-play hand (8.0) - the swap adds one trump and the chooser's card
-# points still count for the team.
-_HOCHZEIT_PARTNER_THRESHOLD = 10.0
-
-# Wenz viability, measured the same way: Unter alone don't carry a Wenz
-# (3 Unter with no Sau won 8% of the time) - the side suits have to win
-# tricks too. At least _WENZ_MIN_UNTER Unter and a combined count of Unter
-# and Saus of at least _WENZ_MIN_UNTER_PLUS_SAUS (3 Unter + 2 Saus won 61%,
-# 4 Unter + 1 Sau 50%) marks the profitable region.
-_WENZ_MIN_UNTER = 3
-_WENZ_MIN_UNTER_PLUS_SAUS = 5
-
-# Suit rankings used to check for "standing" side suits (every held card of
-# a suit is part of an unbroken run from the Sau down, so each one wins its
-# trick once trumps are drained). In Wenz the Ober is a regular suit card
-# between König and Nine; in Solo the Ober and Unter are trumps.
-_WENZ_SUIT_ORDER = (
-    Type.SAU,
-    Type.TEN,
-    Type.KOENIG,
-    Type.OBER,
-    Type.NINE,
-    Type.EIGHT,
-    Type.SEVEN,
-)
-_SOLO_SUIT_ORDER = (
-    Type.SAU,
-    Type.TEN,
-    Type.KOENIG,
-    Type.NINE,
-    Type.EIGHT,
-    Type.SEVEN,
-)
-
-# The three highest Ober (trump tops a Solo Tout must own).
-_TOP_OBER_COLORS = (Color.EICHEL, Color.GRUEN, Color.HERZ)
+DOUBLE_GAME_VALUE_THRESHOLD = 5.0
 
 # Wenz/WenzTout: there are only 4 Unter trumps in total.
 _WENZ_TRUMP_COUNT = 4
@@ -100,14 +43,6 @@ _WENZ_TRUMP_COUNT = 4
 # and -1.3 at 9): shooting only pays on a genuinely dominant trump holding,
 # e.g. 2 Obers plus 5 trump-color cards, or 3 Obers plus 2 more trumps.
 _SHOOT_THRESHOLD_NORMAL = 11.0
-
-# Game mode ranks (see game_classes/game_modes/*.py): higher outranks lower.
-_SAUSPIEL_RANK = 2
-_HOCHZEIT_RANK = 3
-_WENZ_RANK = 4
-_SOLO_RANK = 5
-_WENZ_TOUT_RANK = 6
-_SOLO_TOUT_RANK = 7
 
 # Ramsch risk weights: how much each card contributes to the danger of
 # ending up with the most points. Ober/Unter and Herz cards are trumps in
@@ -132,13 +67,9 @@ _RAMSCH_RISK_THRESHOLD = 6.5
 _NON_TRUMP_COLORS = (Color.EICHEL, Color.GRUEN, Color.SCHELLEN)
 
 
-def _unter_count(player_cards: list[Card]) -> int:
-    return sum(1 for card in player_cards if card.card_type == Type.UNTER)
-
-
 def hand_strength(player_cards: list[Card]) -> float:
     """A rough measure of how strong a hand is for a 'normal' trump suit
-    (Ober + Unter + Herz), used to decide whether a bot wants to play."""
+    (Ober + Unter + Herz), used to decide whether a bot doubles."""
 
     score = 0.0
     for card in player_cards:
@@ -153,179 +84,6 @@ def hand_strength(player_cards: list[Card]) -> float:
     return score
 
 
-def _sau_count(player_cards: list[Card]) -> int:
-    return sum(1 for card in player_cards if card.card_type == Type.SAU)
-
-
-def _solo_trump_count(player_cards: list[Card], trump_color: Color) -> int:
-    return sum(
-        1
-        for card in player_cards
-        if card.card_type in (Type.OBER, Type.UNTER)
-        or card.card_color == trump_color
-    )
-
-
-def _best_solo_color(player_cards: list[Card]) -> Color:
-    return best_trump_color(
-        player_cards=player_cards,
-        options={str(i): color for i, color in enumerate(Color, start=1)},
-    )
-
-
-def is_solo_worthy(player_cards: list[Card], trump_color: Color) -> bool:
-    """Whether the hand is strong enough to profitably choose a Solo in
-    ``trump_color`` (see _SOLO_MIN_TRUMPS / _SOLO_SIX_TRUMP_QUALITY)."""
-
-    trump_count = _solo_trump_count(player_cards, trump_color)
-    if trump_count >= _SOLO_MIN_TRUMPS:
-        return True
-    if trump_count != _SOLO_MIN_TRUMPS - 1:
-        return False
-
-    obers = sum(1 for card in player_cards if card.card_type == Type.OBER)
-    side_saus = sum(
-        1
-        for card in player_cards
-        if card.card_type == Type.SAU and card.card_color != trump_color
-    )
-    return obers + side_saus >= _SOLO_SIX_TRUMP_QUALITY
-
-
-def is_wenz_worthy(player_cards: list[Card]) -> bool:
-    """Whether the hand is strong enough to profitably choose a Wenz (see
-    _WENZ_MIN_UNTER / _WENZ_MIN_UNTER_PLUS_SAUS)."""
-
-    unters = _unter_count(player_cards)
-    return (
-        unters >= _WENZ_MIN_UNTER
-        and unters + _sau_count(player_cards) >= _WENZ_MIN_UNTER_PLUS_SAUS
-    )
-
-
-def _suits_are_standing(
-    player_cards: list[Card],
-    trump_types: tuple[Type, ...],
-    trump_color: Color | None,
-    suit_order: tuple[Type, ...],
-) -> bool:
-    """Whether every non-trump suit the hand holds is an unbroken run from
-    the Sau down (``suit_order``), so each card wins its trick once the
-    trumps are drained."""
-
-    for color in Color:
-        if color == trump_color:
-            continue
-        held = sorted(
-            (
-                card.card_type
-                for card in player_cards
-                if card.card_color == color and card.card_type not in trump_types
-            ),
-            key=suit_order.index,
-        )
-        if held != list(suit_order[: len(held)]):
-            return False
-    return True
-
-
-def is_wenz_tout_worthy(player_cards: list[Card]) -> bool:
-    """Whether the hand all but wins a Wenz Tout outright.
-
-    Holding all four Unter - or the three highest, so the outstanding
-    Schellen Unter can never beat one of ours and falls under our first
-    Unter lead (Trumpfzwang) - drains every trump while keeping the lead.
-    If on top of that every side suit is standing, the only way to lose a
-    trick is an early ruff by the lone low Unter before we get to lead.
-    """
-
-    unters = [card for card in player_cards if card.card_type == Type.UNTER]
-    if len(unters) < _WENZ_MIN_UNTER:
-        return False
-    if len(unters) == _WENZ_MIN_UNTER and Color.SCHELLEN in {
-        unter.card_color for unter in unters
-    }:
-        # Missing one of the three high Unter: it could overtrump us.
-        return False
-    return _suits_are_standing(
-        player_cards,
-        trump_types=(Type.UNTER,),
-        trump_color=None,
-        suit_order=_WENZ_SUIT_ORDER,
-    )
-
-
-def is_solo_tout_worthy(player_cards: list[Card], trump_color: Color) -> bool:
-    """Whether the hand is near-certain to win a Solo Tout in
-    ``trump_color``: at least _SOLO_MIN_TRUMPS trumps including the three
-    highest Ober, and nothing but standing cards outside the trump suit."""
-
-    if _solo_trump_count(player_cards, trump_color) < _SOLO_MIN_TRUMPS:
-        return False
-    for ober_color in _TOP_OBER_COLORS:
-        if not any(
-            card.card_type == Type.OBER and card.card_color == ober_color
-            for card in player_cards
-        ):
-            return False
-    return _suits_are_standing(
-        player_cards,
-        trump_types=(Type.OBER, Type.UNTER),
-        trump_color=trump_color,
-        suit_order=_SOLO_SUIT_ORDER,
-    )
-
-
-def can_offer_hochzeit(player_cards: list[Card]) -> bool:
-    """Whether the hand holds the single trump a Hochzeit is made of."""
-
-    return _solo_trump_count(player_cards, Color.HERZ) == _HOCHZEIT_CHOOSER_TRUMPS
-
-
-def wants_to_play(
-    player_cards: list[Card],
-    players_who_want_to_play_count: int,
-    baseline_mode_playable: bool = True,
-) -> bool:
-    """Decides whether a bot wants to enter the game-choosing process.
-
-    A hand with a single trump always offers a Hochzeit: it outranks a
-    Sauspiel, and once a higher mode was picked the bot can simply pass.
-
-    A hand worth a Wenz/Solo (or a Tout) is always worth offering: such a
-    mode either still outranks whatever the earlier choosers landed on, or
-    this bot can simply pass once it's its turn (see
-    choose_preferred_game_mode). A hand that is at best Sauspiel
-    material is only worth offering if this bot is the first chooser - any
-    later chooser whose preferred mode is still Sauspiel would be forced to
-    overbid into an unsuited Wenz/Solo instead - and only if a baseline
-    mode is actually legal for this hand (``baseline_mode_playable``): the
-    first volunteer can never pass, so a hand with no callable sau would
-    likewise end up forced into an unsuited Wenz/Solo.
-    """
-
-    if can_offer_hochzeit(player_cards):
-        return True
-
-    best_color = _best_solo_color(player_cards)
-    if (
-        is_wenz_worthy(player_cards)
-        or is_solo_worthy(player_cards, best_color)
-        or is_wenz_tout_worthy(player_cards)
-        or is_solo_tout_worthy(player_cards, best_color)
-    ):
-        return True
-
-    if players_who_want_to_play_count > 0:
-        return False
-
-    return (
-        baseline_mode_playable
-        and hand_strength(player_cards) >= _WANT_TO_PLAY_THRESHOLD
-        and _solo_trump_count(player_cards, Color.HERZ) >= _SAUSPIEL_MIN_TRUMPS
-    )
-
-
 def wants_to_double_game_value(player_cards: list[Card]) -> bool:
     """Decides whether a bot doubles the game value after seeing the first
     half of its hand.
@@ -333,77 +91,10 @@ def wants_to_double_game_value(player_cards: list[Card]) -> bool:
     Doubling raises the stakes for every player for the rest of the hand,
     so it is only worth the risk when the cards seen so far already look
     excellent on their own - strong enough to match a full hand the bot
-    would normally be happy to play (see _DOUBLE_GAME_VALUE_THRESHOLD).
+    would normally be happy to play (see DOUBLE_GAME_VALUE_THRESHOLD).
     """
 
-    return hand_strength(player_cards) >= _DOUBLE_GAME_VALUE_THRESHOLD
-
-
-def choose_preferred_game_mode(
-    player_cards: list[Card],
-    options: dict[str, type[Game]],
-    can_pass: bool,
-) -> type[Game] | None:
-    """Picks the legal game mode that best matches the hand.
-
-    A hand with a single trump offers a Hochzeit. Otherwise Sauspiel is the
-    baseline: a hand passing is_wenz_worthy /
-    is_solo_worthy is steered towards that alone game, and a hand passing
-    the much stricter Tout checks goes for the matching Tout first. If none
-    of the preferred modes are among the legal ``options`` (e.g. because
-    they don't outrank a previous offer), the bot passes if allowed,
-    otherwise falls back to the lowest-ranked legal mode.
-    """
-
-    candidates_by_rank = {mode.rank: mode for mode in options.values()}
-    if not candidates_by_rank:
-        return None
-
-    best_color = _best_solo_color(player_cards)
-    wenz_favored = _unter_count(player_cards) >= _WENZ_MIN_UNTER
-
-    if wenz_favored:
-        family_rank, family_tout_rank = _WENZ_RANK, _WENZ_TOUT_RANK
-        other_rank, other_tout_rank = _SOLO_RANK, _SOLO_TOUT_RANK
-    else:
-        family_rank, family_tout_rank = _SOLO_RANK, _SOLO_TOUT_RANK
-        other_rank, other_tout_rank = _WENZ_RANK, _WENZ_TOUT_RANK
-
-    preference_order: list[int] = []
-    if can_offer_hochzeit(player_cards):
-        preference_order.append(_HOCHZEIT_RANK)
-    if is_wenz_tout_worthy(player_cards):
-        # A guaranteed Wenz Tout beats the merely near-certain Solo Tout.
-        preference_order.append(_WENZ_TOUT_RANK)
-    if is_solo_tout_worthy(player_cards, best_color):
-        preference_order.append(_SOLO_TOUT_RANK)
-    # Solo wins more often than Wenz at their respective viability
-    # boundaries (87% with 7 trumps vs 61% with 3 Unter + 2 Saus), so it
-    # comes first when the hand supports both.
-    if is_solo_worthy(player_cards, best_color):
-        preference_order.append(_SOLO_RANK)
-    if is_wenz_worthy(player_cards):
-        preference_order.append(_WENZ_RANK)
-    preference_order += [_HOCHZEIT_RANK, _SAUSPIEL_RANK]
-
-    for rank in preference_order:
-        mode = candidates_by_rank.get(rank)
-        if mode is not None:
-            return mode
-
-    if can_pass:
-        return None
-
-    # Forced to overbid with a hand that wanted none of the legal modes:
-    # pick the least-bad option. Wenz and Solo cost the same to lose
-    # (alone_price), so prefer whichever family fits the hand - a Solo in
-    # the bot's best color unless the hand is Unter-heavy - over blindly
-    # taking the lowest rank (which would always be Wenz).
-    for rank in (family_rank, other_rank, family_tout_rank, other_tout_rank):
-        mode = candidates_by_rank.get(rank)
-        if mode is not None:
-            return mode
-    return min(candidates_by_rank.values(), key=lambda mode: mode.rank)
+    return hand_strength(player_cards) >= DOUBLE_GAME_VALUE_THRESHOLD
 
 
 def _non_trump_color_count(player_cards: list[Card], color: Color) -> int:
@@ -414,50 +105,12 @@ def _non_trump_color_count(player_cards: list[Card], color: Color) -> int:
     )
 
 
-def best_trump_color(player_cards: list[Card], options: dict[str, Color]) -> Color:
-    """Picks the color the bot holds the most non-Ober/Unter cards of,
-    maximising the bot's own trump count for a Solo. Equally long colors
-    are split by the points held in them: a Sau or Ten of the trump color
-    becomes a near-unbeatable trump, while small cards add little."""
-
-    def trump_color_value(color: Color) -> tuple[int, int]:
-        held = [
-            card
-            for card in player_cards
-            if card.card_color == color
-            and card.card_type not in (Type.OBER, Type.UNTER)
-        ]
-        return (len(held), sum(card.card_type.points for card in held))
-
-    return max(options.values(), key=trump_color_value)
-
-
 def best_sau_color(player_cards: list[Card], options: dict[str, Color]) -> Color:
     """Picks the shortest suit to call, so the bot is unlikely to have to
     lead it before the callsau owner reveals themselves."""
 
     return min(
         options.values(), key=lambda color: _non_trump_color_count(player_cards, color)
-    )
-
-
-def wants_to_partner_hochzeit(player_cards: list[Card]) -> bool:
-    """Decides whether a bot accepts being the partner of a Hochzeit.
-
-    The partner must hand over a non-trump card in the swap, so a hand of
-    nothing but trumps cannot accept at all (mirroring the allow_yes rule
-    for human players). Beyond that, the bot only accepts when its hand is
-    strong enough to carry the team (see _HOCHZEIT_PARTNER_THRESHOLD).
-    """
-
-    has_card_to_give = any(
-        card.card_type not in (Type.OBER, Type.UNTER)
-        and card.card_color != Color.HERZ
-        for card in player_cards
-    )
-    return (
-        has_card_to_give
-        and hand_strength(player_cards) >= _HOCHZEIT_PARTNER_THRESHOLD
     )
 
 

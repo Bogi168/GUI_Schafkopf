@@ -5,6 +5,7 @@ from typing import Any
 from system.Renderer import PlayAgainDecision, Renderer
 from card_classes.Cards import Cards
 from player_classes.Player import Player, Bot
+from player_classes.game_evaluation import Stakes
 from game_classes.Game import Game
 
 # The noqa imports look unused, but importing a mode registers it with the
@@ -112,11 +113,15 @@ class Schafkopf:
             cards_per_player=cards_per_player_per_dealing_round,
         )
         self.amount_game_value_doubles = 0
+        doublers: list[int] = []
         for player in self.players:
             doubles = player.ask_double_game_value()
             self.renderer.render_double_game_value_decision(player=player, doubles=doubles)
             if doubles:
                 self.amount_game_value_doubles += 1
+                doublers.append(player.table_position)
+        for player in self.players:
+            player.doublers = tuple(doublers)
         self.deal_cards(cards_amount_per_player=cards_per_player_per_dealing_round)
         self.sort_player_hands()
         self.renderer.render_deal_cards(
@@ -128,6 +133,14 @@ class Schafkopf:
         assert self.starter is not None
         self.players = self.sort_players(starter=self.starter, players=self.players)
         self.game_choosers.clear()
+        stakes = Stakes(
+            base_price=self.base_price,
+            call_price=self.call_price,
+            alone_price=self.alone_price,
+        )
+        for position, player in enumerate(self.players):
+            player.table_position = position
+            player.stakes = stakes
 
     # sort cards for a Sauspiel -> easier to make game decisions
     def sort_player_hands(self) -> None:

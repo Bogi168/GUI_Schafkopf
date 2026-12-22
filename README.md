@@ -3,9 +3,9 @@
 A Bavarian Schafkopf card game for one human player and three computer
 opponents, written in Python. It comes with a pygame table view and a
 plain-terminal mode, and the bots play with rule-aware heuristics: they
-choose games by hand strength, infer teams and voids from the cards played,
-schmier, pull trumps, run away with the callsau, and defend Touts. Before
-playing a card they imagine how the hidden cards might be spread and think the
+choose the game with the best expected value, infer teams and voids from the
+cards played, schmier, pull trumps, run away with the callsau, and defend
+Touts. Before playing a card they imagine how the hidden cards might be spread and think the
 hand through - without ever looking at anybody's cards.
 
 ## Game modes

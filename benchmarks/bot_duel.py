@@ -1,15 +1,20 @@
-"""Measures whether a change to the bots' card play makes them stronger.
+"""Measures whether a change to the bots makes them stronger.
 
-One bot plays the working copy's card-play strategy against three bots
-playing the strategy of an earlier git revision:
+One bot of the working copy plays against three bots of an earlier git
+revision:
 
     python3 -m benchmarks.bot_duel --baseline HEAD --deals 3000
 
 Every deal is first played by four baseline bots and then once more per
 seat with only that seat upgraded. The upgraded seat's result is compared
 with what the baseline bot earned from the very same cards, which removes
-the luck of the deal from the comparison. The bidding is identical in all
-runs, so the difference is down to the cards played.
+the luck of the deal from the comparison.
+
+``--part cards`` upgrades only the card play, so the bidding is identical in
+all runs. ``--part bidding`` upgrades everything but the card play: which
+game is chosen, doubling and shooting. Results are listed by the game and
+role the baseline bot had; use ``--unit`` to leave out doubles, which make
+rare expensive hands drown out everything else.
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ import sys
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
 from types import ModuleType
@@ -38,17 +44,24 @@ if TYPE_CHECKING:
 
 CardStrategy = Callable[..., "Card"]
 
-# Everything the card play is made of, each after what it imports. Modules
+# Everything the bots are made of, each after what it imports. Modules
 # missing here would be shared by both sides, hiding changes to them.
 _STRATEGY_MODULES = (
     "score_knowledge",
+    "bot_strategy",
     "hand_simulation",
+    "bidding_clues",
+    "game_evaluation",
+    "game_choice",
     "partner_suspicion",
     "lookahead",
     "card_play_strategy",
+    "Player",
 )
 _REPOSITORY = Path(__file__).resolve().parent.parent
 _DEALS_PER_TASK = 10
+# Gain.mode of a deal the baseline bots threw in.
+NOT_PLAYED = "Not played"
 
 
 class _SilentRenderer:
@@ -58,8 +71,8 @@ class _SilentRenderer:
         return lambda *args, **kwargs: None
 
 
-class _DuelBot(Bot):
-    """A Bot whose card play comes from an exchangeable strategy."""
+class _StrategyMixin:
+    """Gives a Bot of any revision an exchangeable card play."""
 
     strategy: CardStrategy
 
@@ -68,13 +81,23 @@ class _DuelBot(Bot):
         move_validator: Callable[[Card], bool],
         context: CardPlayContext | None = None,
     ) -> Card:
+        player_cards: list[Card] = self.player_cards  # type: ignore[attr-defined]
         decision = self.strategy(
             player=self,
-            legal_cards=[card for card in self.player_cards if move_validator(card)],
+            legal_cards=[card for card in player_cards if move_validator(card)],
             context=context,
         )
-        self.player_cards.remove(decision)
+        player_cards.remove(decision)
         return decision
+
+
+@dataclass(frozen=True)
+class Brain:
+    """How a seat plays: the Bot class makes every decision except which card
+    to play."""
+
+    cards: CardStrategy
+    bot: type[Bot] = Bot
 
 
 @dataclass(frozen=True)
@@ -84,6 +107,7 @@ class PlayedDeal:
     # ("everyone" in Ramsch, where nobody chose the game).
     roles: list[str]
     money: list[int]
+    doubles: int = 0
 
 
 @dataclass(frozen=True)
@@ -105,8 +129,8 @@ def mean_and_margin(values: list[float]) -> tuple[float, float]:
     return mean, 1.96 * math.sqrt(variance / len(values))
 
 
-def load_strategy(revision: str) -> CardStrategy:
-    """Loads choose_card_to_play as it was in the given git revision."""
+def load_brain(revision: str) -> Brain:
+    """Loads the bots as they were in the given git revision."""
 
     subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
@@ -116,6 +140,8 @@ def load_strategy(revision: str) -> CardStrategy:
     )
     names = [f"player_classes.{module}" for module in _STRATEGY_MODULES]
     current = {name: sys.modules.pop(name) for name in names if name in sys.modules}
+    package = sys.modules["player_classes"]
+    attributes = dict(vars(package))
     try:
         for name in names:
             path = f"{name.replace('.', '/')}.py"
@@ -131,11 +157,15 @@ def load_strategy(revision: str) -> CardStrategy:
             # The old modules import each other from here.
             sys.modules[name] = module
             exec(compile(shown.stdout, f"{revision}:{path}", "exec"), module.__dict__)
-        return sys.modules["player_classes.card_play_strategy"].choose_card_to_play
+        return Brain(
+            cards=sys.modules["player_classes.card_play_strategy"].choose_card_to_play,
+            bot=sys.modules["player_classes.Player"].Bot,
+        )
     finally:
         for name in names:
             sys.modules.pop(name, None)
         sys.modules.update(current)
+        vars(package).update(attributes)
 
 
 def _role(bot: Bot, game: Game) -> str:
@@ -150,9 +180,9 @@ def _role(bot: Bot, game: Game) -> str:
 
 
 def play_deal(
-    seed: int, strategies: list[CardStrategy], only_mode: str | None = None
+    seed: int, brains: list[Brain], only_mode: str | None = None
 ) -> PlayedDeal | None:
-    """Plays the deal belonging to ``seed`` with one strategy per seat.
+    """Plays the deal belonging to ``seed`` with one brain per seat.
     Returns None if nobody played or it became another mode than
     ``only_mode``."""
 
@@ -161,14 +191,15 @@ def play_deal(
     schafkopf = Schafkopf(
         renderer=renderer, base_price=10, call_price=20, alone_price=30
     )
-    bots: list[_DuelBot] = []
-    for seat, strategy in enumerate(strategies):
-        bot = _DuelBot(
+    bots: list[Any] = []
+    for seat, brain in enumerate(brains):
+        bot_class = type("DuelBot", (_StrategyMixin, brain.bot), {})
+        bot = bot_class(
             bot_name=f"Bot {seat + 1}",
             renderer=renderer,
             game_decision_validator=schafkopf.game_decision_validator,
         )
-        bot.strategy = strategy
+        bot.strategy = staticmethod(brain.cards)
         bots.append(bot)
     schafkopf.players = list(bots)
     schafkopf.starter = bots[0]
@@ -183,39 +214,47 @@ def play_deal(
     game = schafkopf.players_choose_game()
     if game is None or only_mode not in (None, game.name):
         return None
+    # However much luck the bidding used up, the card play gets the same.
+    random.seed(seed)
     game.play_game()
     return PlayedDeal(
         mode=game.name,
         roles=[_role(bot, game) for bot in bots],
         money=[bot.money for bot in bots],
+        doubles=game.amount_game_value_doubles,
     )
 
 
 def duel(
     seeds: range,
-    candidate: CardStrategy,
-    baseline: CardStrategy,
+    candidate: Brain,
+    baseline: Brain,
     only_mode: str | None = None,
+    in_units: bool = False,
 ) -> list[Gain]:
-    """The candidate's gain for every deal that was played."""
+    """The candidate's gain for every deal the baseline bots play. With
+    ``in_units`` the doubles are left out of the results."""
+
+    def result(deal: PlayedDeal | None, seat: int) -> float:
+        if deal is None:
+            return 0.0
+        return deal.money[seat] / (2**deal.doubles if in_units else 1)
 
     results: list[Gain] = []
     for seed in seeds:
         reference = play_deal(seed, [baseline] * 4, only_mode)
-        if reference is None:
+        if reference is None and only_mode is not None:
             continue
-        by_role: dict[str, list[int]] = defaultdict(list)
+        by_role: dict[str, list[float]] = defaultdict(list)
         for seat in range(4):
-            strategies = [baseline] * 4
-            strategies[seat] = candidate
-            played = play_deal(seed, strategies)
-            assert played is not None
-            by_role[reference.roles[seat]].append(
-                played.money[seat] - reference.money[seat]
-            )
+            brains = [baseline] * 4
+            brains[seat] = candidate
+            played = play_deal(seed, brains)
+            role = reference.roles[seat] if reference else "everyone"
+            by_role[role].append(result(played, seat) - result(reference, seat))
         results.append(
             Gain(
-                mode=reference.mode,
+                mode=reference.mode if reference else NOT_PLAYED,
                 by_role={
                     role: sum(gains) / len(gains) for role, gains in by_role.items()
                 },
@@ -225,24 +264,42 @@ def duel(
     return results
 
 
-_baseline: CardStrategy
+def pick_part(part: str, candidate: Brain, baseline: Brain) -> Brain:
+    """The baseline bot with only ``part`` of it upgraded."""
+
+    return Brain(
+        cards=baseline.cards if part == "bidding" else candidate.cards,
+        bot=baseline.bot if part == "cards" else candidate.bot,
+    )
 
 
-_only_mode: str | None
+_task: Callable[[range], list[Gain]]
 
 
-def _init_worker(revision: str, only_mode: str | None) -> None:
-    global _baseline, _only_mode
-    _baseline = load_strategy(revision)
-    _only_mode = only_mode
+def _init_worker(revision: str, part: str, only_mode: str | None, units: bool) -> None:
+    global _task
+    baseline = load_brain(revision)
+    candidate = pick_part(part, Brain(choose_card_to_play), baseline)
+    _task = partial(
+        duel,
+        candidate=candidate,
+        baseline=baseline,
+        only_mode=only_mode,
+        in_units=units,
+    )
 
 
 def _duel_task(seeds: range) -> list[Gain]:
-    return duel(seeds, choose_card_to_play, _baseline, _only_mode)
+    return _task(seeds)
 
 
 def run_duel(
-    revision: str, deals: int, first_seed: int = 0, only_mode: str | None = None
+    revision: str,
+    deals: int,
+    first_seed: int = 0,
+    only_mode: str | None = None,
+    part: str = "all",
+    in_units: bool = False,
 ) -> list[Gain]:
     end = first_seed + deals
     tasks = [
@@ -251,8 +308,10 @@ def run_duel(
     ]
     # A failing worker initializer is restarted forever, so let a bad
     # revision fail here first.
-    load_strategy(revision)
-    with Pool(initializer=_init_worker, initargs=(revision, only_mode)) as pool:
+    load_brain(revision)
+    with Pool(
+        initializer=_init_worker, initargs=(revision, part, only_mode, in_units)
+    ) as pool:
         return [
             gain
             for task_result in pool.imap_unordered(_duel_task, tasks)
@@ -287,9 +346,14 @@ def main() -> None:
     parser.add_argument("--baseline", default="HEAD", help="git revision to beat")
     parser.add_argument("--deals", type=int, default=3_000)
     parser.add_argument("--first-seed", type=int, default=0)
+    parser.add_argument("--part", choices=("all", "cards", "bidding"), default="all")
+    parser.add_argument("--unit", action="store_true", help="leave out doubles")
     parser.add_argument("--mode", help="only count deals of this mode, e.g. Wenz")
     args = parser.parse_args()
-    print(report(run_duel(args.baseline, args.deals, args.first_seed, args.mode)))
+    gains = run_duel(
+        args.baseline, args.deals, args.first_seed, args.mode, args.part, args.unit
+    )
+    print(report(gains))
 
 
 if __name__ == "__main__":

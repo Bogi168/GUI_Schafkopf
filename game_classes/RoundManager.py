@@ -97,6 +97,18 @@ class RoundManager:
             shooting_possible: bool = True
             return shooting_possible
 
+    def _public_chooser(self) -> Player | None:
+        """Whoever chose the game; in an alone game that is the active team."""
+
+        if self.game_chooser is not None:
+            return self.game_chooser
+        if self.known_trumpless:
+            return self.known_trumpless[0]
+        for team in self.player_teams.values():
+            if len(team.players) == 1 and not self.is_ramsch:
+                return team.players[0]
+        return None
+
     def _build_context(self, player: Player) -> CardPlayContext:
         played_cards_history: list[Card] = [
             card for trick in self.trick_history for _, card in trick
@@ -128,6 +140,12 @@ class RoundManager:
             shooters=list(self.shooters),
             retaliators=list(self.retaliators),
             table_order=list(self.players),
+            game_chooser=self._public_chooser(),
+            doublers=(
+                None
+                if player.doublers is None
+                else [p for p in self.players if p.table_position in player.doublers]
+            ),
         )
 
     def play_card(self, player: Player) -> None:
