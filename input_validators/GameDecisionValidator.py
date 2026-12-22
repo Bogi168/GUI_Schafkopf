@@ -28,6 +28,8 @@ class GameDecisionValidator:
         self.choosable_game_rank_mapping: dict[type[Game], int] = (
             choosable_game_rank_mapping
         )
+        # Games nobody may play, as agreed before the match.
+        self.barred_games: frozenset[type[Game]] = frozenset()
         self.sau_color_mapping: dict[str, Color] = {
             "1": Color.EICHEL,
             "2": Color.GRUEN,
@@ -120,6 +122,37 @@ class GameDecisionValidator:
 
         return False
 
+    def _allowed_games(self) -> list[type[Game]]:
+        return [
+            game
+            for game in self.choosable_game_rank_mapping
+            if game not in self.barred_games
+        ]
+
+    def may_volunteer(self, player_cards: list[Card], earlier_volunteers: int) -> bool:
+        """
+        Checks whether the cards allow any game at all. Whoever volunteers after
+        somebody else has to be able to outbid at least the lowest game.
+        :param player_cards: The player's cards
+        :type player_cards: list[Card]
+        :param earlier_volunteers: The number of players who already want to play
+        :type earlier_volunteers: int
+        :return: A boolean value indicating whether the player may offer to play
+        :rtype: bool
+        """
+
+        allowed_games = self._allowed_games()
+        if not allowed_games:
+            return False
+        lowest = min(allowed_games, key=self.choosable_game_rank_mapping.__getitem__)
+        return bool(
+            self.get_available_game_modes(
+                playable_games=allowed_games,
+                prev_game=lowest if earlier_volunteers else None,
+                player_cards=player_cards,
+            )
+        )
+
     def get_available_game_modes(
         self,
         playable_games: list[type[Game]],
@@ -176,7 +209,7 @@ class GameDecisionValidator:
         """
 
         available_game_modes: list[type[Game]] = self.get_available_game_modes(
-            playable_games=[game for game in self.choosable_game_rank_mapping.keys()],
+            playable_games=self._allowed_games(),
             prev_game=prev_game_mode,
             player_cards=player_cards,
         )

@@ -369,15 +369,15 @@ def test_prices_stepper_clamps_to_minimum(renderer):
 
 
 # ---------------------------------------------------------------------------
-# games the bots may play
+# games that may be played
 # ---------------------------------------------------------------------------
 
 
-def test_bot_games_are_crossed_out_and_brought_back(renderer):
+def test_games_are_crossed_out_and_brought_back(renderer):
     state = renderer.state
     state.settings_games = GameRegistry.all_games()
     state.settings_barred_games = {Wenz}
-    state.pending = PendingRequest(kind="bot_games")
+    state.pending = PendingRequest(kind="games")
     renderer.table_view.draw((0, 0))
     buttons = renderer.table_view.hit_test().buttons
     assert [b.value for b in buttons if b.crossed_out] == [Wenz]
@@ -393,16 +393,30 @@ def test_bot_games_are_crossed_out_and_brought_back(renderer):
     assert state.pending is None
 
 
-def test_asking_for_bot_games_shows_the_previous_choice(renderer):
+def test_at_least_one_game_has_to_be_left(renderer):
+    state = renderer.state
+    state.settings_games = [Sauspiel, Wenz]
+    state.settings_barred_games = {Sauspiel, Wenz}
+    state.pending = PendingRequest(kind="games")
+
+    _click_setting(renderer, "continue")
+    assert state.pending is not None
+
+    _click_setting(renderer, Wenz)
+    _click_setting(renderer, "continue")
+    assert renderer._input_result == frozenset({Sauspiel})
+
+
+def test_asking_for_games_shows_the_previous_choice(renderer):
     def answer(kind):
-        assert kind == "bot_games"
+        assert kind == "games"
         assert renderer.state.settings_games == [Sauspiel, Wenz]
         return frozenset(renderer.state.settings_barred_games)
 
     renderer._request = answer
 
     barred = frozenset({Wenz})
-    assert renderer.ask_barred_bot_games([Sauspiel, Wenz], barred) == barred
+    assert renderer.ask_barred_games([Sauspiel, Wenz], barred) == barred
 
 
 # ---------------------------------------------------------------------------

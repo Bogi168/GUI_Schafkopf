@@ -118,7 +118,7 @@ class TableState:
     settings_prices: dict[str, int] | None = None
     # The Ramsch limit chosen on the same screen; None means unlimited.
     settings_ramsch_limit: int | None = None
-    # Games on the bot games screen, and those crossed out so far.
+    # Games on the pre-match games screen, and those crossed out so far.
     settings_games: list[type[Game]] = field(default_factory=list)
     settings_barred_games: set[type[Game]] = field(default_factory=set)
     # Card-dealing animation state, written by render_shuffle_cards /

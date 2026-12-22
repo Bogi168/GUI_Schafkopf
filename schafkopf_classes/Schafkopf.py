@@ -61,8 +61,6 @@ class Schafkopf:
             for class_dict in self.implemented_games
             if class_dict["is_choosable"]
         }
-        # Games the bots don't play; the human may still choose them.
-        self.barred_bot_games: frozenset[type[Game]] = frozenset()
         self.game_decision_validator: GameDecisionValidator = GameDecisionValidator(
             choosable_game_rank_mapping=self.choosable_game_rank_mapping,
         )
@@ -148,11 +146,9 @@ class Schafkopf:
             alone_price=self.alone_price,
             ramsch_limit=self.ramsch_limit,
         )
-        barred_ranks = frozenset(game.rank for game in self.barred_bot_games)
         for position, player in enumerate(self.players):
             player.table_position = position
             player.stakes = stakes
-            player.barred_ranks = barred_ranks if player.is_bot else frozenset()
 
     # sort cards for a Sauspiel -> easier to make game decisions
     def sort_player_hands(self) -> None:
@@ -186,6 +182,8 @@ class Schafkopf:
         game_mode: type[Game] | None = None
         game_chooser: Player | None = None
         if not self.game_choosers:
+            if Ramsch in self.game_decision_validator.barred_games:
+                return None
             play_ramsch: bool = self.players[-1].ask_for_ramsch()
             if play_ramsch:
                 return self.get_game(game_mode=Ramsch, chooser=game_chooser)
@@ -227,31 +225,32 @@ class Schafkopf:
         else:
             return self.players[prev_starter_index + 1]
 
-    def ask_bot_games(self) -> None:
-        """Lets the player choose the games the bots may play, starting from
-        the previous choice."""
+    def ask_games(self) -> None:
+        """Lets the player choose which games may be played at this table,
+        starting from the previous choice."""
 
         # The Ramsch comes last: it is what remains when nobody plays.
         games = sorted(
             GameRegistry.all_games(),
             key=lambda game: (not game.is_choosable, game.rank),
         )
-        self.barred_bot_games = self.renderer.ask_barred_bot_games(
-            games=games, barred=self.barred_bot_games
+        validator = self.game_decision_validator
+        validator.barred_games = self.renderer.ask_barred_games(
+            games=games, barred=validator.barred_games
         )
 
     def start_new_match(self) -> None:
         """Resets everyone's balance for a fresh match and asks again which
-        games the bots may play."""
+        games may be played."""
 
         for player in self.players:
             player.money = 0
-        self.ask_bot_games()
+        self.ask_games()
 
     def main(self) -> None:
         self.players = self._create_players()
         self.renderer.set_players(self.players)
-        self.ask_bot_games()
+        self.ask_games()
         self.base_price, self.call_price, self.alone_price, self.ramsch_limit = (
             self.renderer.ask_prices(
                 base_price=self.base_price,

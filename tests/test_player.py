@@ -60,12 +60,18 @@ def test_ask_double_game_value_false(player_1, eichel_ober, herz_sau):
 
 def test_ask_want_choose_game_returns_renderer_result(player_1):
     player_1.renderer.ask_yes_no.return_value = True
+    may_volunteer = player_1.game_decision_validator.may_volunteer
 
     result = player_1.ask_want_choose_game(players_who_want_to_play_count=2)
 
     assert result is True
+    may_volunteer.assert_called_once_with(
+        player_cards=player_1.player_cards, earlier_volunteers=2
+    )
     player_1.renderer.ask_yes_no.assert_called_once_with(
-        player=player_1, kind=YesNoKind.CHOOSE_GAME
+        player=player_1,
+        kind=YesNoKind.CHOOSE_GAME,
+        allow_yes=may_volunteer.return_value,
     )
 
 
@@ -188,6 +194,14 @@ def test_choose_game_mode_quitting_possible_false(player_1):
     assert result is chosen_mode
     call_kwargs = player_1.renderer.ask_game_mode.call_args.kwargs
     assert call_kwargs["quitting_possible"] is False
+
+
+def test_without_a_game_to_choose_the_player_is_not_asked(player_1):
+    validator = player_1.game_decision_validator
+    validator.get_valid_game_mode_decisions.return_value = {}
+
+    assert player_1.choose_game_mode(prev_game_mode=None) is None
+    player_1.renderer.ask_game_mode.assert_not_called()
 
 
 def test_ask_for_ramsch(player_1):

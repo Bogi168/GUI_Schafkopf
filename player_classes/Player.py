@@ -54,9 +54,6 @@ class Player:
         # playing order, 0 leads the first trick, and the agreed prices.
         self.table_position: int = 0
         self.stakes: Stakes = Stakes()
-        # Ranks of the game modes this player may not choose. Agreed before
-        # the match, so everybody knows them.
-        self.barred_ranks: frozenset[int] = frozenset()
         # Table positions of everybody who doubled the game value; None while
         # that is unknown.
         self.doublers: tuple[int, ...] | None = None
@@ -95,7 +92,14 @@ class Player:
         :rtype: bool
         """
 
-        return self.renderer.ask_yes_no(player=self, kind=YesNoKind.CHOOSE_GAME)
+        return self.renderer.ask_yes_no(
+            player=self,
+            kind=YesNoKind.CHOOSE_GAME,
+            allow_yes=self.game_decision_validator.may_volunteer(
+                player_cards=self.player_cards,
+                earlier_volunteers=players_who_want_to_play_count,
+            ),
+        )
 
     def ask_for_hochzeit(self) -> bool:
         """
@@ -167,6 +171,9 @@ class Player:
                 prev_game_mode=prev_game_mode, player_cards=self.player_cards
             )
         )
+        if not valid_game_mode_decisions:
+            # Nothing that is allowed outbids the previous game.
+            return None
         return self.renderer.ask_game_mode(
             player=self,
             options=valid_game_mode_decisions,
@@ -281,12 +288,15 @@ class Bot(Player):
     def _hand_value(self) -> HandValue:
         """What the current hand is worth, remembered until it changes."""
 
+        barred_ranks = frozenset(
+            game.rank for game in self.game_decision_validator.barred_games
+        )
         key = (
             tuple(self.player_cards),
             self.table_position,
             self.stakes,
             self.doublers,
-            self.barred_ranks,
+            barred_ranks,
         )
         if self._valued_hand is None or self._valued_hand[0] != key:
             self._valued_hand = (
@@ -296,7 +306,7 @@ class Bot(Player):
                     position=self.table_position,
                     stakes=self.stakes,
                     doublers=self.doublers,
-                    barred_ranks=self.barred_ranks,
+                    barred_ranks=barred_ranks,
                     call_colors=self.game_decision_validator.get_valid_call_sau_colors(
                         player_cards=self.player_cards
                     ),
@@ -320,11 +330,7 @@ class Bot(Player):
         )
         return choose_game_mode(
             hand=self._hand_value(),
-            options={
-                key: mode
-                for key, mode in valid.items()
-                if mode.rank not in self.barred_ranks
-            },
+            options=valid,
             can_pass=quitting_possible,
         )
 

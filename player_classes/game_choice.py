@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 
 # Game mode ranks (see game_classes/game_modes/*.py): higher outranks lower.
 _RAMSCH_RANK = 1
-SAUSPIEL_RANK = 2
+_SAUSPIEL_RANK = 2
 _HOCHZEIT_RANK = 3
 _WENZ_RANK = 4
 _SOLO_RANK = 5
@@ -94,7 +94,7 @@ class HandValue:
         self.scale = stakes.scale
 
     def may_play(self, rank: int) -> bool:
-        """Whether the player left the bots this game before the match."""
+        """Whether the table agreed to play this game before the match."""
 
         return rank not in self._barred_ranks
 
@@ -173,7 +173,7 @@ class HandValue:
         if self.wenz.tout_value is not None:
             values[_WENZ_TOUT_RANK] = self.wenz.tout_value - alone_overestimate
         if self.sauspiel is not None:
-            values[SAUSPIEL_RANK] = (
+            values[_SAUSPIEL_RANK] = (
                 self.sauspiel.value - _SAUSPIEL_OVERESTIMATE * self.scale
             )
         return {rank: value for rank, value in values.items() if self.may_play(rank)}
@@ -212,7 +212,7 @@ def wants_to_play(hand: HandValue, players_who_want_to_play_count: int) -> bool:
 
 def _best_alone_value(hand: HandValue) -> float:
     return max(
-        (value for rank, value in hand.by_rank.items() if rank != SAUSPIEL_RANK),
+        (value for rank, value in hand.by_rank.items() if rank != _SAUSPIEL_RANK),
         default=-math.inf,
     )
 
@@ -247,4 +247,4 @@ def accepts_hochzeit(hand: HandValue) -> bool:
 def accepts_ramsch(hand: HandValue) -> bool:
     """Declining a Ramsch redeals, which is worth nothing on average."""
 
-    return hand.may_play(_RAMSCH_RANK) and hand.ramsch > 0
+    return hand.ramsch > 0

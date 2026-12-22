@@ -84,8 +84,8 @@ class Panels:
 
         if pending.kind == "player_name":
             self._draw_player_name(mouse_pos)
-        elif pending.kind == "bot_games":
-            self._draw_bot_games(mouse_pos)
+        elif pending.kind == "games":
+            self._draw_games(mouse_pos)
         else:
             self._draw_prices(mouse_pos)
 
@@ -106,17 +106,17 @@ class Panels:
             mouse_pos,
         )
 
-    def _draw_bot_games(self, mouse_pos: tuple[int, int]) -> None:
+    def _draw_games(self, mouse_pos: tuple[int, int]) -> None:
         button_w, button_h, gap, columns = 136, 46, 12, 4
         rect = self._slate(700, 320, (_SCREEN_CENTER_X, 600))
         self.paint.text(
-            "What may the bots play?",
+            "What may be played?",
             self.fonts.heading,
             c.CHALK,
             (rect.centerx, rect.top + 42),
         )
         self.paint.text(
-            "Click a game to cross it out or bring it back. You can always play all of them.",
+            "Click a game to cross it out or bring it back. This goes for you and the bots.",
             self.fonts.small,
             c.CHALK_DIM,
             (rect.centerx, rect.top + 74),
@@ -143,6 +143,8 @@ class Panels:
                 rect=pygame.Rect(rect.centerx - 100, rect.bottom - 74, 200, 48),
                 label="Continue",
                 value="continue",
+                # Without any game every hand would be thrown in.
+                enabled=len(self.state.settings_barred_games) < len(games),
                 primary=True,
             ),
             mouse_pos,

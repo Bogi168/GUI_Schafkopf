@@ -26,7 +26,6 @@ from player_classes.bidding_clues import (
     solo_clue,
     wenz_clue,
 )
-from player_classes.game_choice import SAUSPIEL_RANK
 from player_classes.hand_simulation import (
     CHOOSERLESS,
     FULL_DECK,
@@ -305,8 +304,6 @@ class PublicView:
                     (other_seat, passed_before_sauspiel)
                     for other_seat, other in enumerate(self._order)
                     if other.table_position < chooser.table_position
-                    # Passing says nothing if there was no choice.
-                    and SAUSPIEL_RANK not in other.barred_ranks
                 ]
             elif len(context.trumps) == _WENZ_TRUMPS:
                 clues.append((seat, wenz_clue(self.rules)))

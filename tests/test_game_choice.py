@@ -222,7 +222,6 @@ def test_with_everything_barred_a_bot_always_passes(earlier_volunteers):
     for cards in (_STRONG_SOLO, _STRONG_WENZ, _SAUSPIEL, _ONE_TRUMP):
         hand = _hand(cards, position=3, barred=[*_ALL_MODES, Ramsch])
         assert not wants_to_play(hand, earlier_volunteers)
-        assert not accepts_ramsch(hand)
 
 
 def test_only_a_sauspiel_allowed_never_outbids_anybody():
@@ -235,12 +234,6 @@ def test_a_barred_hochzeit_is_not_offered():
     assert not wants_to_play(_hand(_ONE_TRUMP, barred=[Hochzeit]), 0)
 
 
-def test_a_barred_hochzeit_of_somebody_else_may_be_joined():
-    cards = _cards("EO GO HO EU E7 E8 G7 G8")
-
-    assert accepts_hochzeit(_hand(cards, barred=[Hochzeit]))
-
-
 def test_a_barred_ramsch_is_worth_a_redeal():
     dangerous = dict(position=3, sauspiel=0, ramsch=-60)
     tempting = dict(position=3, sauspiel=15, ramsch=40)
@@ -248,7 +241,6 @@ def test_a_barred_ramsch_is_worth_a_redeal():
     assert _valued(**dangerous, barred=[Ramsch]).passing == 0
     assert _valued(**tempting, barred=[Ramsch]).passing == 0
     assert wants_to_play(_valued(**tempting, barred=[Ramsch]), 0)
-    assert not accepts_ramsch(_valued(**tempting, barred=[Ramsch]))
 
 
 # Bot
@@ -293,6 +285,6 @@ def test_bot_never_chooses_a_barred_game():
     bot = _bot(_STRONG_SOLO)
     assert bot.choose_game_mode(prev_game_mode=None) is Solo
 
-    bot.barred_ranks = frozenset({Solo.rank, SoloTout.rank})
+    bot.game_decision_validator.barred_games = frozenset({Solo, SoloTout})
     assert bot.choose_game_mode(prev_game_mode=None) not in (Solo, SoloTout)
     assert bot.choose_game_mode(prev_game_mode=Wenz, quitting_possible=True) is None

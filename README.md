@@ -19,8 +19,8 @@ hand through - without ever looking at anybody's cards.
 | Wenz Tout / Solo Tout | The chooser must win every single trick; doubled value. |
 | Ramsch | Nobody wanted to play: most points loses, Durchmarsch wins. Its price can be capped before the match. |
 
-Before every match you can cross out games the bots shouldn't play (GUI only);
-you can still choose all of them yourself.
+Before every match you can cross out games that shouldn't be played, neither by
+the bots nor by you (GUI only).
 
 Doubling (Legen), shooting (Schießen/Zurückschießen), Schneider, Schwarz and
 Laufende are all part of the scoring, and every player's money balance is

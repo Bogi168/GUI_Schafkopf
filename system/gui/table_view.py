@@ -26,7 +26,7 @@ from system.gui.widgets import Button, TextInput
 if TYPE_CHECKING:
     from system.gui.state import PlayedCardEntry, TableState
 
-_SETUP_SCREENS = ("player_name", "bot_games", "prices")
+_SETUP_SCREENS = ("player_name", "games", "prices")
 
 
 class HitTestTargets(NamedTuple):

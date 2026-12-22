@@ -88,12 +88,12 @@ def test_full_bot_hands_cover_multiple_game_modes():
 
 
 @pytest.mark.parametrize("allowed", [game.name for game in GameRegistry.all_games()])
-def test_bots_only_play_the_games_left_to_them(allowed):
+def test_only_allowed_games_are_played(allowed):
     played = set()
     for seed in range(12):
         random.seed(seed)
         schafkopf = _all_bot_schafkopf()
-        schafkopf.barred_bot_games = frozenset(
+        schafkopf.game_decision_validator.barred_games = frozenset(
             game for game in GameRegistry.all_games() if game.name != allowed
         )
         played.add(_play_one_hand(schafkopf))

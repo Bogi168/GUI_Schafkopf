@@ -320,3 +320,46 @@ def test_valid_solo_color_inputs_contains_all_colors(validator):
 def test_valid_solo_color_inputs_keys_are_consecutive_strings(validator):
     inputs = validator.get_valid_solo_color_inputs()
     assert list(inputs.keys()) == [str(i) for i in range(1, len(inputs) + 1)]
+
+
+# ---------------------------------------------------------------------------
+# barred games
+# ---------------------------------------------------------------------------
+
+
+def test_barred_games_are_no_valid_decisions(validator, eichel_ten, herz_sau):
+    validator.barred_games = frozenset({Wenz})
+
+    decisions = validator.get_valid_game_mode_decisions(
+        prev_game_mode=None, player_cards=[eichel_ten, herz_sau]
+    )
+
+    assert decisions == {"1": Sauspiel, "2": Solo}
+
+
+@pytest.mark.parametrize(
+    "barred, first, later",
+    [
+        ((), True, True),
+        # The first volunteer takes the only game, nobody can outbid it.
+        ((Wenz, Solo), True, False),
+        ((Sauspiel, Wenz), True, False),
+        ((Sauspiel,), True, True),
+        ((Sauspiel, Wenz, Solo), False, False),
+    ],
+)
+def test_volunteering_takes_an_allowed_game(
+    validator, eichel_ten, herz_sau, barred, first, later
+):
+    validator.barred_games = frozenset(barred)
+    cards = [eichel_ten, herz_sau]
+
+    assert validator.may_volunteer(cards, earlier_volunteers=0) is first
+    assert validator.may_volunteer(cards, earlier_volunteers=1) is later
+
+
+def test_volunteering_takes_the_cards_for_an_allowed_game(validator, eichel_sau):
+    validator.barred_games = frozenset({Wenz, Solo})
+
+    # No suit to call a Sau in.
+    assert not validator.may_volunteer([eichel_sau], earlier_volunteers=0)
