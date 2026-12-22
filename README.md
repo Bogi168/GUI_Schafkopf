@@ -29,6 +29,8 @@ The GUI speaks German (default) and English. Switch between them with the button
 in the top right corner of the start pages or in the menu. The choice is kept in
 `~/.schafkopf/settings.json`.
 
+The pencil next to your name at the table lets you change it at any time.
+
 Doubling (Legen), shooting (Schießen/Zurückschießen), Schneider, Schwarz and
 Laufende are all part of the scoring, and every player's money balance is
 tracked across games.

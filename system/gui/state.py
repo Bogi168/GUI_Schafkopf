@@ -125,6 +125,8 @@ class TableState:
     match_running: bool = False
     # Whether the in-game menu overlay is open.
     menu_open: bool = False
+    # Whether the player is changing their name at the table.
+    name_editor_open: bool = False
     # Working stake values while the pre-game settings screen is shown,
     # keyed by label ("Base"/"Call"/"Alone"); None when not on that screen.
     settings_prices: dict[str, int] | None = None

@@ -128,3 +128,19 @@ def slate(width: int, height: int) -> pygame.Surface:
     surface.blit(pygame.transform.smoothscale(medium, inner.size), inner)
     pygame.draw.rect(surface, (24, 29, 30), inner, 2 * S, border_radius=3 * S)
     return surface
+
+
+@lru_cache(maxsize=8)
+def pencil(color: tuple[int, int, int], size: int) -> pygame.Surface:
+    """A pencil pointing to the lower left, `size` logical units long."""
+
+    length = size * c.RENDER_SCALE * 4
+    width = length // 4
+    image = pygame.Surface((width, length), pygame.SRCALPHA)
+    tip, cap, gap = width, length // 6, length // 16
+    pygame.draw.rect(image, color, (0, 0, width, cap), border_radius=width // 5)
+    pygame.draw.rect(image, color, (0, cap + gap, width, length - tip - cap - 2 * gap))
+    pygame.draw.polygon(
+        image, color, [(0, length - tip), (width - 1, length - tip), (width // 2, length - 1)]
+    )
+    return pygame.transform.rotozoom(image, -45, 1 / 4)

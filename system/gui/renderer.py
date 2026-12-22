@@ -697,6 +697,17 @@ class GUIRenderer(Renderer):
                         self.state.menu_open = False
                     return
             return
+        with self.lock:
+            name_editor_open = self.state.name_editor_open
+        if name_editor_open:
+            for button in hit_test.name_editor_buttons:
+                if button.is_clicked(pos):
+                    self._close_name_editor(save=button.value == "save")
+            return
+        edit_name_button = hit_test.edit_name_button
+        if edit_name_button is not None and edit_name_button.is_clicked(pos):
+            self._open_name_editor()
+            return
         if hit_test.menu_button is not None and hit_test.menu_button.is_clicked(pos):
             with self.lock:
                 self.state.menu_open = True
@@ -749,6 +760,22 @@ class GUIRenderer(Renderer):
                 self._submit(button.value)
                 return
 
+    def _open_name_editor(self) -> None:
+        with self.lock:
+            self.table_view.reset_text_input(self.state.seat_names[c.BOTTOM])
+            self.state.name_editor_open = True
+
+    def _close_name_editor(self, save: bool) -> None:
+        """The game goes on meanwhile: a name is only shown, never compared."""
+
+        with self.lock:
+            name = self.table_view.text_input_value
+            human = self.state.seat_players[c.BOTTOM]
+            if save and name and human is not None:
+                human.player_name = name
+                self.state.seat_names[c.BOTTOM] = name
+            self.state.name_editor_open = False
+
     def _handle_games_click(self, pos: tuple[int, int], buttons: list) -> None:
         for button in buttons:
             if not button.is_clicked(pos):
@@ -797,6 +824,15 @@ class GUIRenderer(Renderer):
             self.state.settings_ramsch_limit = limit
 
     def _handle_key(self, event: pygame.event.Event) -> None:
+        with self.lock:
+            name_editor_open = self.state.name_editor_open
+        if name_editor_open:
+            if event.key == pygame.K_ESCAPE:
+                self._close_name_editor(save=False)
+            elif self.table_view.handle_text_input_event(event):
+                self._close_name_editor(save=True)
+            return
+
         if event.key == pygame.K_ESCAPE:
             with self.lock:
                 self.state.menu_open = not self.state.menu_open

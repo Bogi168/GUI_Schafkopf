@@ -202,6 +202,7 @@ _SCREENS = {
         show_previous_round=True, previous_round_cards=[PlayedCardEntry(0, Cards().deck[0])]
     ),
     "menu": _set(menu_open=True, match_running=True),
+    "name editor": _set(name_editor_open=True),
     "nameless": _set(seat_names=["", "", "", ""]),
     "farewell": _set(is_farewell=True, choice_announcement=text.words_of_thanks.strip()),
     "crashed": _set(game_error="The game crashed - see the console for details."),
@@ -263,6 +264,7 @@ def test_labels_fit_their_buttons(
 
     targets = renderer.table_view.hit_test()
     buttons = targets.buttons + targets.menu_buttons + targets.language_buttons
+    buttons += targets.name_editor_buttons
     single = (targets.menu_button, targets.previous_round_button)
     for button in [*buttons, *(b for b in single if b is not None)]:
         width = text_width(button.label, renderer.fonts.button)

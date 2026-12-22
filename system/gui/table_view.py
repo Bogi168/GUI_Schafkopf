@@ -18,7 +18,7 @@ import pygame
 
 from system.gui import constants as c
 from system.gui.cards import draw_card_back, draw_card_face
-from system.gui.images import portrait, slate, suit_image, table_top
+from system.gui.images import pencil, portrait, slate, suit_image, table_top
 from system.gui.painter import Painter, fit_text, text_width
 from system.gui.panels import Panels
 from system.gui.widgets import Button, TextInput
@@ -39,6 +39,8 @@ class HitTestTargets(NamedTuple):
     menu_button: Button | None
     menu_buttons: list[Button]
     language_buttons: list[Button]
+    edit_name_button: Button | None
+    name_editor_buttons: list[Button]
 
 
 def _progress(start_time: float, duration: float) -> float:
@@ -74,6 +76,7 @@ class TableView:
         self._card_rects: list[pygame.Rect] = []
         self._previous_round_button: Button | None = None
         self._menu_button: Button | None = None
+        self._edit_name_button: Button | None = None
 
     # ------------------------------------------------------------------
     # what the input handlers need
@@ -88,14 +91,16 @@ class TableView:
             menu_button=self._menu_button,
             menu_buttons=self._panels.menu_buttons,
             language_buttons=self._panels.language_buttons,
+            edit_name_button=self._edit_name_button,
+            name_editor_buttons=self._panels.name_editor_buttons,
         )
 
     @property
     def text_input_value(self) -> str:
         return self._text_input.text.strip().capitalize()
 
-    def reset_text_input(self) -> None:
-        self._text_input.text = ""
+    def reset_text_input(self, text: str = "") -> None:
+        self._text_input.text = text
 
     def handle_text_input_event(self, event: pygame.event.Event) -> bool:
         """Updates the text input on key events. Returns True if Enter was pressed with non-empty text."""
@@ -109,6 +114,7 @@ class TableView:
         self._card_rects = []
         self._previous_round_button = None
         self._menu_button = None
+        self._edit_name_button = None
         self._panels.reset()
         with self.lock:
             state = self.state
@@ -127,6 +133,8 @@ class TableView:
 
             if state.game_error:
                 self._panels.draw_error(state.game_error)
+            if state.name_editor_open:
+                self._panels.draw_name_editor(mouse_pos)
             if state.menu_open:
                 self._panels.draw_menu(mouse_pos)
 
@@ -233,7 +241,7 @@ class TableView:
 
     def _draw_human_seat(self, mouse_pos: tuple[int, int]) -> None:
         name = self.state.seat_names[c.BOTTOM] or self.state.translate("You")
-        name = fit_text(name, self.fonts.name, 220)
+        name = fit_text(name, self.fonts.name, 184)
         x, y = c.SEAT_NAME_POS[c.BOTTOM]
         highlight = self._seat_highlight(c.BOTTOM)
         width = text_width(name, self.fonts.name)
@@ -241,12 +249,15 @@ class TableView:
             self.paint.rect(highlight, pygame.Rect(x, y - 16, width + 24, 32), radius=16)
         color = c.CHALK if highlight is None else c.TEXT_DARK
         self.paint.text(name, self.fonts.name, color, (x + 12, y), "midleft")
-        mark_x = x + width + 46
+        self._draw_edit_name_button((x + width + 44, y), mouse_pos)
+        mark_x = x + width + 82
         if c.BOTTOM in self.state.doubler_seats:
             self._draw_double_mark((mark_x, y))
             mark_x += 36
         if c.BOTTOM in self.state.shooter_seats:
             self._draw_shot_mark((mark_x, y))
+            mark_x += 36
+        self._panels.human_seat_right = mark_x - 21
 
         cards = self.state.human_hand
         rects = self._hand_card_rects(len(cards))
@@ -269,6 +280,19 @@ class TableView:
             # Clicks are tested against the resting position: the cursor stays
             # inside it while a card is drawn lifted.
             self._card_rects = rects
+
+    def _draw_edit_name_button(
+        self, center: tuple[int, int], mouse_pos: tuple[int, int]
+    ) -> None:
+        rect = pygame.Rect(0, 0, 32, 32)
+        rect.center = center
+        hovered = rect.collidepoint(mouse_pos)
+        if hovered:
+            self.paint.circle(c.CHALK, center, 15)
+        else:
+            self.paint.circle(c.CHALK_DIM, center, 15, width=1)
+        self.paint.image(pencil(c.TEXT_DARK if hovered else c.CHALK, 17), center)
+        self._edit_name_button = Button(rect=rect, label="")
 
     # ------------------------------------------------------------------
     # middle of the table

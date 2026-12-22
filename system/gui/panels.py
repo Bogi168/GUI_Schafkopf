@@ -51,11 +51,15 @@ class Panels:
         self.buttons: list[Button] = []
         self.menu_buttons: list[Button] = []
         self.language_buttons: list[Button] = []
+        self.name_editor_buttons: list[Button] = []
+        # Where the human's name, its button and marks end, set by TableView.
+        self.human_seat_right = 0
 
     def reset(self) -> None:
         self.buttons = []
         self.menu_buttons = []
         self.language_buttons = []
+        self.name_editor_buttons = []
 
     def _slate(self, width: int, height: int, center: tuple[int, int]) -> pygame.Rect:
         # Even sizes keep the cached slate and its rect aligned.
@@ -271,18 +275,16 @@ class Panels:
 
     def _draw_card_prompt(self, pending: PendingRequest) -> None:
         amount = len(pending.legal_mask or [])
-        center = (c.TABLE_CENTER_X, c.SEAT_NAME_POS[c.BOTTOM][1])
         text: str = Phrase(pending.title)
         if amount > 1:
             text = Phrase(
                 "{question}: click it or press 1 to {amount}", question=text, amount=amount
             )
-        self.paint.text(
-            self._t(text),
-            self.fonts.name,
-            c.CHALK,
-            center,
-        )
+        text = self._t(text)
+        # In the middle, unless a long name reaches that far.
+        half = text_width(text, self.fonts.name) // 2
+        x = max(c.TABLE_CENTER_X, self.human_seat_right + 16 + half)
+        self.paint.text(text, self.fonts.name, c.CHALK, (x, c.SEAT_NAME_POS[c.BOTTOM][1]))
 
     def _draw_question(
         self, question: str, pending: PendingRequest, mouse_pos: tuple[int, int]
@@ -463,7 +465,7 @@ class Panels:
             x += button_w + gap
 
     # ------------------------------------------------------------------
-    # menu, farewell, errors
+    # menu, name, farewell, errors
     # ------------------------------------------------------------------
     def draw_menu(self, mouse_pos: tuple[int, int]) -> None:
         self.paint.veil(170)
@@ -485,6 +487,32 @@ class Panels:
             )
             button.draw(self.paint, self.fonts, mouse_pos)
             self.menu_buttons.append(button)
+
+    def draw_name_editor(self, mouse_pos: tuple[int, int]) -> None:
+        self.paint.veil(170)
+        rect = self._slate(480, 246, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
+        self.paint.text(
+            self._t("Change your name"),
+            self.fonts.heading,
+            c.CHALK,
+            (rect.centerx, rect.top + 46),
+        )
+        self.text_input.rect = pygame.Rect(rect.centerx - 160, rect.top + 74, 320, 52)
+        self.text_input.draw(self.paint, self.fonts)
+        for left, label, value in (
+            (rect.left + 60, "Cancel", "cancel"),
+            (rect.right - 230, "Save", "save"),
+        ):
+            is_save = value == "save"
+            button = Button(
+                rect=pygame.Rect(left, rect.bottom - 82, 170, 48),
+                label=self._t(label),
+                value=value,
+                enabled=not is_save or bool(self.text_input.text.strip()),
+                primary=is_save,
+            )
+            button.draw(self.paint, self.fonts, mouse_pos)
+            self.name_editor_buttons.append(button)
 
     def draw_farewell(self) -> None:
         rect = self._slate(720, 300, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))

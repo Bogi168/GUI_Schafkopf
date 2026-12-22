@@ -163,6 +163,9 @@ _GERMAN: dict[str, str] = {
     # Menu, farewell, errors
     "Menu": "Menü",
     "Resume": "Fortsetzen",
+    "Change your name": "Namen ändern",
+    "Save": "Speichern",
+    "Cancel": "Abbrechen",
     "Quit": "Beenden",
     "Thank you for playing!": "Danke fürs Mitspielen!",
     "See you next time!": "Bis zum nächsten Mal!",
