@@ -72,6 +72,14 @@ _TRICK_WINNER_HIGHLIGHT = 1.0
 _TRICK_COLLECT_DURATION = 0.35
 
 
+def _next_ramsch_limit(limit: int, up: bool) -> int:
+    """The next round amount above or below `limit`."""
+
+    large = limit >= c.RAMSCH_LIMIT_LARGE_STEPS_FROM + (not up)
+    step = c.RAMSCH_LIMIT_LARGE_STEP if large else c.RAMSCH_LIMIT_SMALL_STEP
+    return (limit // step + 1) * step if up else (limit - 1) // step * step
+
+
 class GUIRenderer(Renderer):
     """Renders the table with pygame and collects input from the human player."""
 
@@ -479,9 +487,14 @@ class GUIRenderer(Renderer):
         return self._request(kind="player_name", title="Enter your name")
 
     def ask_prices(
-        self, base_price: int, call_price: int, alone_price: int
-    ) -> tuple[int, int, int]:
+        self,
+        base_price: int,
+        call_price: int,
+        alone_price: int,
+        ramsch_limit: int | None,
+    ) -> tuple[int, int, int, int | None]:
         with self.lock:
+            self.state.settings_ramsch_limit = ramsch_limit
             self.state.settings_prices = {
                 "Base": base_price,
                 "Call": call_price,
@@ -492,7 +505,8 @@ class GUIRenderer(Renderer):
         )
         with self.lock:
             self.state.settings_prices = None
-        return (prices["Base"], prices["Call"], prices["Alone"])
+            ramsch_limit = self.state.settings_ramsch_limit
+        return (prices["Base"], prices["Call"], prices["Alone"], ramsch_limit)
 
     def ask_play_again(self) -> PlayAgainDecision:
         decision: PlayAgainDecision = self._request(
@@ -666,6 +680,8 @@ class GUIRenderer(Renderer):
                 with self.lock:
                     prices = dict(self.state.settings_prices or {})
                 self._submit(prices)
+            elif button.value[0] == "ramsch_limit":
+                self._change_ramsch_limit(button.value[1])
             else:
                 _, key, delta = button.value
                 with self.lock:
@@ -675,6 +691,21 @@ class GUIRenderer(Renderer):
                             c.STAKE_MIN, min(c.STAKE_MAX, current + delta)
                         )
             return
+
+    def _change_ramsch_limit(self, change: str) -> None:
+        with self.lock:
+            limit = self.state.settings_ramsch_limit
+            if change == "off":
+                limit = None
+            elif change == "on" or limit is None:
+                if limit is None:
+                    alone_price = (self.state.settings_prices or {}).get("Alone", 0)
+                    limit = alone_price * c.RAMSCH_LIMIT_START_FACTOR
+            else:
+                limit = _next_ramsch_limit(limit, up=change == "up")
+            if limit is not None:
+                limit = max(c.RAMSCH_LIMIT_MIN, min(c.RAMSCH_LIMIT_MAX, limit))
+            self.state.settings_ramsch_limit = limit
 
     def _handle_key(self, event: pygame.event.Event) -> None:
         if event.key == pygame.K_ESCAPE:

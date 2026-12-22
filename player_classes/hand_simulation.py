@@ -340,10 +340,19 @@ def team_result(
     return value if won else -value
 
 
-def ramsch_result(state: HandState, seat: int, game_price: int) -> int:
-    """Cents won or lost in a Ramsch, leaving out doubles."""
+def ramsch_result(
+    state: HandState,
+    seat: int,
+    game_price: int,
+    most_prices: float | None = None,
+) -> float:
+    """Cents won or lost in a Ramsch, leaving out doubles. `most_prices` is the
+    agreed limit as a multiple of the price."""
 
-    value = game_price * 2 ** state.tricks_won.count(0)
+    factor: float = 2 ** state.tricks_won.count(0)
+    if most_prices is not None:
+        factor = min(factor, most_prices)
+    value = game_price * factor
     most = max(state.points)
     losers = [other for other in range(4) if state.points[other] == most]
     if most >= _DURCHMARSCH_POINTS:

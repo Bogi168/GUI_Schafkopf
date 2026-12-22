@@ -106,13 +106,13 @@ class Panels:
 
     def _draw_prices(self, mouse_pos: tuple[int, int]) -> None:
         prices = self.state.settings_prices or {}
-        rect = self._slate(620, 330, (_SCREEN_CENTER_X, 600))
+        rect = self._slate(620, 350, (_SCREEN_CENTER_X, 611))
         left, right = rect.left + 40, rect.right - 40
         self.paint.text(
-            "What are you playing for?", self.fonts.heading, c.CHALK, (left, rect.top + 42), "midleft"
+            "What are you playing for?", self.fonts.heading, c.CHALK, (left, rect.top + 38), "midleft"
         )
         for row, (label, step, purpose) in enumerate(c.STAKE_FIELDS):
-            y = rect.top + 92 + row * 56
+            y = rect.top + 84 + row * 52
             self.paint.text(label, self.fonts.name, c.CHALK, (left, y), "midleft")
             self.paint.text(purpose, self.fonts.small, c.CHALK_DIM, (left + 66, y + 1), "midleft")
             minus = pygame.Rect(right - 164, y - 21, 42, 42)
@@ -122,10 +122,30 @@ class Panels:
             self.paint.text(
                 f"{prices.get(label, 0)}¢", self.fonts.heading, c.CHALK, (right - 82, y)
             )
+        self._draw_ramsch_limit(left, right, rect.top + 84 + len(c.STAKE_FIELDS) * 52, mouse_pos)
         start = pygame.Rect(rect.centerx - 100, rect.bottom - 70, 200, 48)
         self._button(
             Button(rect=start, label="Start game", value="start_game", primary=True), mouse_pos
         )
+
+    def _draw_ramsch_limit(
+        self, left: int, right: int, y: int, mouse_pos: tuple[int, int]
+    ) -> None:
+        """Unlimited or limited; the amount only shows up for a limit."""
+
+        limit = self.state.settings_ramsch_limit
+        self.paint.text("Ramsch limit", self.fonts.name, c.CHALK, (left, y), "midleft")
+        choices = (("Unlimited", "off", limit is None), ("Limited", "on", limit is not None))
+        for index, (label, change, chosen) in enumerate(choices):
+            rect = pygame.Rect(left + 130 + index * 112, y - 21, 104, 42)
+            value = ("ramsch_limit", change)
+            self._button(Button(rect=rect, label=label, value=value, primary=chosen), mouse_pos)
+        if limit is None:
+            return
+        for label, change, x in (("−", "down", right - 164), ("+", "up", right - 42)):
+            rect = pygame.Rect(x, y - 21, 42, 42)
+            self._button(Button(rect=rect, label=label, value=("ramsch_limit", change)), mouse_pos)
+        self.paint.text(f"{limit}¢", self.fonts.heading, c.CHALK, (right - 82, y))
 
     # ------------------------------------------------------------------
     # during the match

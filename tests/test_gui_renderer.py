@@ -273,6 +273,62 @@ def test_prices_steppers_adjust_and_start_submits(renderer):
     assert renderer.state.pending is None
 
 
+def _click_setting(renderer, value):
+    renderer.table_view.draw((0, 0))
+    buttons = {b.value: b for b in renderer.table_view.hit_test().buttons}
+    renderer._handle_click(buttons[value].rect.center)
+
+
+def test_ramsch_limit_can_be_switched_on_changed_and_off(renderer):
+    state = renderer.state
+    state.settings_prices = {"Base": 10, "Call": 20, "Alone": 30}
+    state.pending = PendingRequest(kind="prices")
+    renderer.table_view.draw((0, 0))
+    values = [b.value for b in renderer.table_view.hit_test().buttons]
+    assert ("ramsch_limit", "up") not in values  # nothing to change yet
+
+    _click_setting(renderer, ("ramsch_limit", "on"))
+    assert state.settings_ramsch_limit == 120
+    _click_setting(renderer, ("ramsch_limit", "up"))
+    _click_setting(renderer, ("ramsch_limit", "on"))  # keeps the amount
+    assert state.settings_ramsch_limit == 130
+    _click_setting(renderer, ("ramsch_limit", "off"))
+    assert state.settings_ramsch_limit is None
+
+
+@pytest.mark.parametrize(
+    "limit, change, expected",
+    [
+        (190, "up", 200),
+        (200, "up", 250),
+        (250, "down", 200),
+        (200, "down", 190),
+        (220, "up", 250),
+        (220, "down", 200),
+        (c.RAMSCH_LIMIT_MIN, "down", c.RAMSCH_LIMIT_MIN),
+        (c.RAMSCH_LIMIT_MAX, "up", c.RAMSCH_LIMIT_MAX),
+    ],
+)
+def test_ramsch_limit_steps(renderer, limit, change, expected):
+    renderer.state.settings_ramsch_limit = limit
+
+    renderer._change_ramsch_limit(change)
+
+    assert renderer.state.settings_ramsch_limit == expected
+
+
+@pytest.mark.parametrize("limit", [None, 250])
+def test_ask_prices_returns_the_ramsch_limit(renderer, limit):
+    def choose(**kwargs):
+        assert renderer.state.settings_ramsch_limit == 90
+        renderer.state.settings_ramsch_limit = limit
+        return renderer.state.settings_prices
+
+    renderer._request = choose
+
+    assert renderer.ask_prices(10, 20, 30, 90) == (10, 20, 30, limit)
+
+
 def test_prices_stepper_clamps_to_minimum(renderer):
     renderer.state.settings_prices = {"Base": c.STAKE_MIN, "Call": 20, "Alone": 30}
     renderer.state.pending = PendingRequest(kind="prices")

@@ -173,6 +173,7 @@ def test_ramsch_gather_kwargs(schafkopf):
         "players",
         "amount_game_value_doubles",
         "alone_price",
+        "ramsch_limit",
     }
 
 

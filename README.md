@@ -17,7 +17,7 @@ hand through - without ever looking at anybody's cards.
 | Wenz | Only the four Unter are trump, the chooser plays alone. |
 | Solo | Ober, Unter and a chosen color are trump, the chooser plays alone. |
 | Wenz Tout / Solo Tout | The chooser must win every single trick; doubled value. |
-| Ramsch | Nobody wanted to play: most points loses, Durchmarsch wins. |
+| Ramsch | Nobody wanted to play: most points loses, Durchmarsch wins. Its price can be capped before the match. |
 
 Doubling (Legen), shooting (Schießen/Zurückschießen), Schneider, Schwarz and
 Laufende are all part of the scoring, and every player's money balance is

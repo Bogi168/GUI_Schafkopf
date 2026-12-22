@@ -63,6 +63,16 @@ def test_winning_every_ramsch_trick_is_a_durchmarsch():
     assert value == 3 * 30 * 2**3
 
 
+def test_a_ramsch_limit_caps_what_is_at_stake():
+    limited = Stakes(ramsch_limit=60)
+
+    assert estimate_ramsch(_UNBEATABLE_SOLO, 3, limited, ()) == 3 * 60
+    # Doubles count towards the limit, so less is left before doubling.
+    assert estimate_ramsch(_UNBEATABLE_SOLO, 3, limited, (0,)) == 3 * 30
+    risky = _cards("SO SU HA HX HK EA GX SK")
+    assert estimate_ramsch(risky, 3, _STAKES) < estimate_ramsch(risky, 3, limited) < 0
+
+
 def test_the_same_hand_is_always_worth_the_same():
     hand = _cards("EO HO GU HA HK H7 E7 GA")
 

@@ -61,6 +61,9 @@ class CardPlayContext:
     # Who plays the game, and who doubled its value before (None: unknown).
     game_chooser: Player | None = None
     doublers: list[Player] | None = None
+    # The agreed Ramsch limit as a multiple of the price before doubling
+    # (None: unlimited, or no Ramsch).
+    ramsch_limit_in_prices: float | None = None
 
 
 def _remaining_unseen_cards(

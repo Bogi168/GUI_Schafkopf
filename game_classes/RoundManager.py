@@ -146,6 +146,13 @@ class RoundManager:
                 if player.doublers is None
                 else [p for p in self.players if p.table_position in player.doublers]
             ),
+            ramsch_limit_in_prices=(
+                player.stakes.ramsch_limit_in_prices(
+                    len(player.doublers or ()) + self.amt_game_val_doubles
+                )
+                if self.is_ramsch
+                else None
+            ),
         )
 
     def play_card(self, player: Player) -> None:

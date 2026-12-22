@@ -113,6 +113,8 @@ class TableState:
     # Working stake values while the pre-game settings screen is shown,
     # keyed by label ("Base"/"Call"/"Alone"); None when not on that screen.
     settings_prices: dict[str, int] | None = None
+    # The Ramsch limit chosen on the same screen; None means unlimited.
+    settings_ramsch_limit: int | None = None
     # Card-dealing animation state, written by render_shuffle_cards /
     # render_deal_cards and read by the draw loop.
     shuffle_start_time: float | None = None

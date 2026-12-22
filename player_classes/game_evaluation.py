@@ -62,6 +62,16 @@ class Stakes:
     base_price: int = 10
     call_price: int = 20
     alone_price: int = 30
+    # The most a Ramsch can cost, doubles included (None: unlimited).
+    ramsch_limit: int | None = None
+
+    def ramsch_limit_in_prices(self, doubles: int) -> float | None:
+        """The Ramsch limit as a multiple of its price. Each double uses up half
+        of it, as results are compared before doubling."""
+
+        if self.ramsch_limit is None:
+            return None
+        return self.ramsch_limit / (self.alone_price * 2**doubles)
 
     @property
     def scale(self) -> float:
@@ -365,8 +375,11 @@ def estimate_ramsch(
     rules = _rules(RamschCardPowerCalculator, _OBER_AND_UNTER, Color.HERZ)
     results: list[float] = []
     amount = _RAMSCH_DEALS_FACTOR * _IMAGINED_DEALS
+    most_prices = stakes.ramsch_limit_in_prices(len(doublers or ()))
     for hands in _imagine_deals(player_cards, position, doublers, amount):
         state = HandState(hands, [0, 1, 2, 3], chooser_side=CHOOSERLESS, leader=0)
         final = play_out(rules, state, None)
-        results.append(ramsch_result(final, position, stakes.alone_price))
+        results.append(
+            ramsch_result(final, position, stakes.alone_price, most_prices)
+        )
     return _mean(results)

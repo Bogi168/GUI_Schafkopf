@@ -145,7 +145,14 @@ class RamschGameValueCalculator(GameValueCalculator):
         amount_game_value_doubles: int,
         winners: list[Player],
         amount_game_card_points: int,
+        limit: int | None = None,
     ) -> None:
+        """
+        :param limit: The most a Ramsch can cost, doubles included (None: unlimited)
+        :type limit: int | None
+        """
+
+        self.limit: int | None = limit
         super().__init__(
             base_price=0,
             call_price=0,
@@ -170,15 +177,14 @@ class RamschGameValueCalculator(GameValueCalculator):
                 virgins_count += 1
         return virgins_count
 
+    def _unlimited_game_value(self) -> int:
+        return self.alone_price * 2 ** (
+            self.count_virgins() + self.amount_game_value_doubles
+        )
+
     def calculate_game_value(self) -> int:
-        game_value = self.alone_price
-
-        for _ in range(self.count_virgins()):
-            game_value *= 2
-
-        for _ in range(self.amount_game_value_doubles):
-            game_value *= 2
-        return game_value
+        game_value = self._unlimited_game_value()
+        return game_value if self.limit is None else min(game_value, self.limit)
 
     def game_value_breakdown(self) -> str:
         lines: list[str] = [f"\n{"Alone price:":<11} {self.alone_price} cents"]
@@ -187,6 +193,8 @@ class RamschGameValueCalculator(GameValueCalculator):
         virgins_amount: int = self.count_virgins()
         if virgins_amount:
             lines.append(f"{"Virgins:":<11} * {2 ** virgins_amount}")
+        if self.limit is not None and self._unlimited_game_value() > self.limit:
+            lines.append(f"{"Limit:":<11} {self.limit} cents")
         return "\n".join(lines)
 
 

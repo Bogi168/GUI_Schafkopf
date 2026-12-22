@@ -46,6 +46,7 @@ class Ramsch(Game):
         players: list[Player],
         alone_price: int,
         amount_game_value_doubles: int,
+        ramsch_limit: int | None = None,
     ) -> None:
         """
         :param cards: An object which saves a full deck of cards and provides a deck to play with
@@ -58,6 +59,8 @@ class Ramsch(Game):
         :type alone_price: int
         :param amount_game_value_doubles: The amount of people who decided to double the game value
         :type amount_game_value_doubles: int
+        :param ramsch_limit: The most the game can cost (None: unlimited)
+        :type ramsch_limit: int | None
         """
 
         super().__init__(
@@ -73,6 +76,7 @@ class Ramsch(Game):
             card_decision_validator=RamschCardDecisionValidator(),
         )
         self.alone_price: int = alone_price
+        self.ramsch_limit: int | None = ramsch_limit
         self.active_players: list[Player] = []
 
     @classmethod
@@ -82,7 +86,9 @@ class Ramsch(Game):
         kwargs: dict[str, Any] = super().gather_kwargs(
             chooser=chooser, schafkopf=schafkopf
         )
-        kwargs.update(alone_price=schafkopf.alone_price)
+        kwargs.update(
+            alone_price=schafkopf.alone_price, ramsch_limit=schafkopf.ramsch_limit
+        )
         return kwargs
 
     def create_round_manager(self) -> RoundManager:
@@ -111,4 +117,5 @@ class Ramsch(Game):
             amount_game_value_doubles=self.amount_game_value_doubles,
             winners=winners,
             amount_game_card_points=self.total_card_points,
+            limit=self.ramsch_limit,
         )

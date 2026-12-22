@@ -23,7 +23,12 @@ def schafkopf() -> Schafkopf:
     renderer.ask_yes_no.return_value = False
     # The settings step keeps whatever prices Schafkopf was built with.
     renderer.ask_prices.side_effect = (
-        lambda base_price, call_price, alone_price: (base_price, call_price, alone_price)
+        lambda base_price, call_price, alone_price, ramsch_limit: (
+            base_price,
+            call_price,
+            alone_price,
+            ramsch_limit,
+        )
     )
     game = Schafkopf(renderer=renderer, base_price=10, call_price=20, alone_price=30)
     game.players = [
@@ -455,7 +460,7 @@ def test_main_applies_prices_from_renderer(schafkopf, monkeypatch):
     renderer = schafkopf.renderer
     renderer.ask_play_again.return_value = PlayAgainDecision.QUIT
     renderer.ask_prices.side_effect = None
-    renderer.ask_prices.return_value = (7, 14, 21)
+    renderer.ask_prices.return_value = (7, 14, 21, 90)
     starter = schafkopf.players[0]
 
     monkeypatch.setattr(schafkopf, "_create_players", lambda: schafkopf.players)
@@ -469,6 +474,17 @@ def test_main_applies_prices_from_renderer(schafkopf, monkeypatch):
     schafkopf.main()
 
     assert (schafkopf.base_price, schafkopf.call_price, schafkopf.alone_price) == (7, 14, 21)
+    assert schafkopf.ramsch_limit == 90
+
+
+def test_ramsch_limit_reaches_the_players_and_the_game(schafkopf):
+    schafkopf.ramsch_limit = 90
+    schafkopf.starter = schafkopf.players[0]
+
+    schafkopf.prepare_players()
+
+    assert all(player.stakes.ramsch_limit == 90 for player in schafkopf.players)
+    assert schafkopf.get_game(game_mode=Ramsch, chooser=None).ramsch_limit == 90
 
 
 def test_get_hochzeit_partner_renders_search_and_decisions(schafkopf, monkeypatch):
@@ -500,7 +516,7 @@ def test_main_resets_money_only_on_new_match(
 ):
     schafkopf.renderer.ask_play_again.side_effect = [decision, PlayAgainDecision.QUIT]
     schafkopf.renderer.ask_prices.side_effect = None
-    schafkopf.renderer.ask_prices.return_value = (10, 20, 30)
+    schafkopf.renderer.ask_prices.return_value = (10, 20, 30, None)
     monkeypatch.setattr(schafkopf, "_create_players", lambda: schafkopf.players)
     monkeypatch.setattr(schafkopf, "prepare_cards", lambda: None)
     monkeypatch.setattr(schafkopf, "players_choose_game", lambda: None)

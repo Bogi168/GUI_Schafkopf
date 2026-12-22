@@ -32,7 +32,12 @@ from system.text import (
 
 class Schafkopf:
     def __init__(
-        self, renderer: Renderer, base_price: int, call_price: int, alone_price: int
+        self,
+        renderer: Renderer,
+        base_price: int,
+        call_price: int,
+        alone_price: int,
+        ramsch_limit: int | None = None,
     ) -> None:
 
         self.cards = Cards()
@@ -40,6 +45,8 @@ class Schafkopf:
         self.base_price = base_price
         self.call_price = call_price
         self.alone_price = alone_price
+        # The most a Ramsch can cost; None means unlimited.
+        self.ramsch_limit = ramsch_limit
 
         self.players: list[Player] = []
         self.starter: Player | None = None
@@ -137,6 +144,7 @@ class Schafkopf:
             base_price=self.base_price,
             call_price=self.call_price,
             alone_price=self.alone_price,
+            ramsch_limit=self.ramsch_limit,
         )
         for position, player in enumerate(self.players):
             player.table_position = position
@@ -224,10 +232,13 @@ class Schafkopf:
     def main(self) -> None:
         self.players = self._create_players()
         self.renderer.set_players(self.players)
-        self.base_price, self.call_price, self.alone_price = self.renderer.ask_prices(
-            base_price=self.base_price,
-            call_price=self.call_price,
-            alone_price=self.alone_price,
+        self.base_price, self.call_price, self.alone_price, self.ramsch_limit = (
+            self.renderer.ask_prices(
+                base_price=self.base_price,
+                call_price=self.call_price,
+                alone_price=self.alone_price,
+                ramsch_limit=self.ramsch_limit,
+            )
         )
         self.starter: Player = random.choice(self.players)
         while True:

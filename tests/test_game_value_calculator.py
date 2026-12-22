@@ -1,6 +1,9 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
+
+import pytest
+
 from money_handling.GameValueCalculator import (
     GameValueCalculator,
     RamschGameValueCalculator,
@@ -776,3 +779,34 @@ def test_ramsch_game_value_breakdown_without_extras(
     assert "Alone price:" in breakdown and "20 cents" in breakdown
     assert "Doubles:" not in breakdown
     assert "Virgins:" not in breakdown
+
+
+def _ramsch_calculator(players, doubles, limit):
+    """A Ramsch for 20 cents in which one player won no trick."""
+
+    for index, player in enumerate(players):
+        player.collected_cards = [MagicMock()] if index else []
+    return RamschGameValueCalculator(
+        alone_price=20,
+        player_teams={player: MagicMock() for player in players},
+        amount_game_value_doubles=doubles,
+        winners=players[1:],
+        amount_game_card_points=TOTAL_POINTS,
+        limit=limit,
+    )
+
+
+@pytest.mark.parametrize(
+    "doubles, limit, value",
+    [(2, None, 160), (2, 100, 100), (2, 160, 160), (0, 100, 40), (0, 10, 10)],
+)
+def test_ramsch_costs_no_more_than_the_limit(
+    player_1, player_2, player_3, player_4, doubles, limit, value
+):
+    players = [player_1, player_2, player_3, player_4]
+    calculator = _ramsch_calculator(players, doubles, limit)
+
+    assert calculator.calculate_game_value() == value
+    limited = limit is not None and value < 20 * 2 ** (doubles + 1)
+    assert (f"{limit} cents" in calculator.game_value_breakdown()) == limited
+    assert ("Limit:" in calculator.game_value_breakdown()) == limited

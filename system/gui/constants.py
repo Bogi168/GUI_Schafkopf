@@ -82,6 +82,14 @@ STAKE_FIELDS = (
 )
 STAKE_MIN = 5
 STAKE_MAX = 500
+# The Ramsch limit moves in small steps up to a point, then in large ones.
+RAMSCH_LIMIT_SMALL_STEP = 10
+RAMSCH_LIMIT_LARGE_STEP = 50
+RAMSCH_LIMIT_LARGE_STEPS_FROM = 200
+RAMSCH_LIMIT_MIN = 10
+RAMSCH_LIMIT_MAX = 5000
+# Where the limit starts when it is switched on: this many Alone prices.
+RAMSCH_LIMIT_START_FACTOR = 4
 
 # Palette
 OAK = (84, 52, 33)

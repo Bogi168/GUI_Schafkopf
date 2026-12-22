@@ -321,7 +321,9 @@ def _result(
 ) -> float:
     if context.is_ramsch:
         return (
-            ramsch_result(final, view.seat, _ALONE_PRICE)
+            ramsch_result(
+                final, view.seat, _ALONE_PRICE, context.ramsch_limit_in_prices
+            )
             - _POINT_VALUE * final.points[view.seat]
         )
     own_side = final.sides[view.seat]

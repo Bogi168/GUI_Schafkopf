@@ -158,3 +158,13 @@ def test_ramsch_result(points, tricks, seat, cents):
     state = HandState([], [], CHOOSERLESS, 0, points=points, tricks_won=tricks)
 
     assert ramsch_result(state, seat, game_price=30) == cents
+
+
+def test_ramsch_result_respects_the_limit():
+    state = HandState(
+        [], [], CHOOSERLESS, 0, points=[91, 29, 0, 0], tricks_won=[7, 1, 0, 0]
+    )
+
+    assert ramsch_result(state, 0, game_price=30, most_prices=2) == 180
+    assert ramsch_result(state, 1, game_price=30, most_prices=2) == -60
+    assert ramsch_result(state, 1, game_price=30, most_prices=100) == -120

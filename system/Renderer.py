@@ -176,13 +176,18 @@ class Renderer(ABC):
         pass
 
     def ask_prices(
-        self, base_price: int, call_price: int, alone_price: int
-    ) -> tuple[int, int, int]:
-        """Lets the player set the stakes before the match starts. The
+        self,
+        base_price: int,
+        call_price: int,
+        alone_price: int,
+        ramsch_limit: int | None,
+    ) -> tuple[int, int, int, int | None]:
+        """Lets the player set the stakes before the match starts, including
+        the most a Ramsch can cost (None: unlimited). The
         default implementation keeps the given prices, so renderers without
         a settings screen (e.g. the console) are unaffected."""
 
-        return (base_price, call_price, alone_price)
+        return (base_price, call_price, alone_price, ramsch_limit)
 
     @abstractmethod
     def ask_player_name(self) -> str:
