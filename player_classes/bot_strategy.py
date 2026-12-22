@@ -19,14 +19,13 @@ _TRUMP_HERZ_STRENGTH = 1.0
 _SAU_STRENGTH = 1.5
 
 # Minimum hand strength to volunteer with a hand that is at best
-# Sauspiel/Hochzeit material (see wants_to_play).
+# Sauspiel material (see wants_to_play).
 _WANT_TO_PLAY_THRESHOLD = 8.0
 
 # Strength alone can be reached with two Obers and two Saus - only two
 # trumps. Measured over thousands of simulated games, such Sauspiele are
 # coin flips (2 trumps won 43%, 3 trumps 52%), while 4+ trumps won 62-94%.
-# A hand with exactly one trump is exempt: it cannot play a Sauspiel at
-# all, only offer a Hochzeit, where the trump count is fixed by rule.
+# A hand with exactly one trump always offers a Hochzeit instead.
 _SAUSPIEL_MIN_TRUMPS = 4
 _HOCHZEIT_CHOOSER_TRUMPS = 1
 
@@ -277,6 +276,12 @@ def is_solo_tout_worthy(player_cards: list[Card], trump_color: Color) -> bool:
     )
 
 
+def can_offer_hochzeit(player_cards: list[Card]) -> bool:
+    """Whether the hand holds the single trump a Hochzeit is made of."""
+
+    return _solo_trump_count(player_cards, Color.HERZ) == _HOCHZEIT_CHOOSER_TRUMPS
+
+
 def wants_to_play(
     player_cards: list[Card],
     players_who_want_to_play_count: int,
@@ -284,18 +289,23 @@ def wants_to_play(
 ) -> bool:
     """Decides whether a bot wants to enter the game-choosing process.
 
+    A hand with a single trump always offers a Hochzeit: it outranks a
+    Sauspiel, and once a higher mode was picked the bot can simply pass.
+
     A hand worth a Wenz/Solo (or a Tout) is always worth offering: such a
     mode either still outranks whatever the earlier choosers landed on, or
     this bot can simply pass once it's its turn (see
-    choose_preferred_game_mode). A hand that is at best Sauspiel/Hochzeit
+    choose_preferred_game_mode). A hand that is at best Sauspiel
     material is only worth offering if this bot is the first chooser - any
     later chooser whose preferred mode is still Sauspiel would be forced to
-    overbid into an unsuited Wenz/Solo instead - and only if one of those
-    baseline modes is actually legal for this hand
-    (``baseline_mode_playable``): the first volunteer can never pass, so a
-    hand with no callable sau and the wrong trump count for Hochzeit would
+    overbid into an unsuited Wenz/Solo instead - and only if a baseline
+    mode is actually legal for this hand (``baseline_mode_playable``): the
+    first volunteer can never pass, so a hand with no callable sau would
     likewise end up forced into an unsuited Wenz/Solo.
     """
+
+    if can_offer_hochzeit(player_cards):
+        return True
 
     best_color = _best_solo_color(player_cards)
     if (
@@ -309,14 +319,10 @@ def wants_to_play(
     if players_who_want_to_play_count > 0:
         return False
 
-    trumps = _solo_trump_count(player_cards, Color.HERZ)
     return (
         baseline_mode_playable
         and hand_strength(player_cards) >= _WANT_TO_PLAY_THRESHOLD
-        and (
-            trumps >= _SAUSPIEL_MIN_TRUMPS
-            or trumps == _HOCHZEIT_CHOOSER_TRUMPS
-        )
+        and _solo_trump_count(player_cards, Color.HERZ) >= _SAUSPIEL_MIN_TRUMPS
     )
 
 
@@ -340,7 +346,8 @@ def choose_preferred_game_mode(
 ) -> type[Game] | None:
     """Picks the legal game mode that best matches the hand.
 
-    Hochzeit and Sauspiel are the baseline. A hand passing is_wenz_worthy /
+    A hand with a single trump offers a Hochzeit. Otherwise Sauspiel is the
+    baseline: a hand passing is_wenz_worthy /
     is_solo_worthy is steered towards that alone game, and a hand passing
     the much stricter Tout checks goes for the matching Tout first. If none
     of the preferred modes are among the legal ``options`` (e.g. because
@@ -363,6 +370,8 @@ def choose_preferred_game_mode(
         other_rank, other_tout_rank = _WENZ_RANK, _WENZ_TOUT_RANK
 
     preference_order: list[int] = []
+    if can_offer_hochzeit(player_cards):
+        preference_order.append(_HOCHZEIT_RANK)
     if is_wenz_tout_worthy(player_cards):
         # A guaranteed Wenz Tout beats the merely near-certain Solo Tout.
         preference_order.append(_WENZ_TOUT_RANK)

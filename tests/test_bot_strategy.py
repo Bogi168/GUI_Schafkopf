@@ -1,6 +1,10 @@
 from unittest.mock import MagicMock
 
+import pytest
+
 from card_classes.Cards import Card, Color, Type
+from game_classes.game_modes.Hochzeit import Hochzeit
+from game_classes.game_modes.Sauspiel import Sauspiel
 from game_classes.game_modes.Solo import Solo
 from game_classes.game_modes.Wenz import Wenz
 from input_validators.GameDecisionValidator import GameDecisionValidator
@@ -1260,3 +1264,62 @@ def test_wants_to_play_needs_four_trumps_for_a_sauspiel(
         wants_to_play(hand, players_who_want_to_play_count=0, baseline_mode_playable=True)
         is True
     )
+
+
+# Hochzeit offers
+
+
+def _one_trump_hands():
+    """A worthless hand and one that could play a seven-trump Eichel Solo."""
+
+    eichel = [
+        Card(Color.EICHEL, card_type)
+        for card_type in (
+            Type.SAU,
+            Type.TEN,
+            Type.KOENIG,
+            Type.NINE,
+            Type.EIGHT,
+            Type.SEVEN,
+        )
+    ]
+    worthless = [
+        Card(Color.HERZ, Type.SEVEN),
+        *eichel[3:],
+        Card(Color.GRUEN, Type.SEVEN),
+        Card(Color.GRUEN, Type.EIGHT),
+        Card(Color.SCHELLEN, Type.SEVEN),
+        Card(Color.SCHELLEN, Type.EIGHT),
+    ]
+    solo_material = [
+        Card(Color.EICHEL, Type.OBER),
+        *eichel,
+        Card(Color.GRUEN, Type.SAU),
+    ]
+    return [worthless, solo_material]
+
+
+@pytest.mark.parametrize("hand", _one_trump_hands())
+@pytest.mark.parametrize("earlier_volunteers", [0, 1, 3])
+def test_a_single_trump_always_offers_a_hochzeit(hand, earlier_volunteers):
+    assert wants_to_play(hand, players_who_want_to_play_count=earlier_volunteers)
+    for options in (
+        {"1": Sauspiel, "2": Hochzeit, "3": Wenz, "4": Solo},
+        {"1": Hochzeit, "2": Wenz, "3": Solo},
+    ):
+        assert choose_preferred_game_mode(hand, options, can_pass=False) is Hochzeit
+
+
+def test_a_single_trump_passes_once_a_higher_game_was_chosen():
+    worthless, _ = _one_trump_hands()
+
+    assert choose_preferred_game_mode(worthless, {"1": Solo}, can_pass=True) is None
+
+
+def test_no_or_two_trumps_do_not_offer_a_hochzeit():
+    worthless, _ = _one_trump_hands()
+    without_trump = [Card(Color.GRUEN, Type.NINE), *worthless[1:]]
+    with_two_trumps = [Card(Color.HERZ, Type.EIGHT), *worthless[:-1]]
+
+    assert not wants_to_play(without_trump, players_who_want_to_play_count=0)
+    assert not wants_to_play(with_two_trumps, players_who_want_to_play_count=0)

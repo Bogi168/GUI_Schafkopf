@@ -86,4 +86,4 @@ def test_bots_never_look_at_the_other_hands():
         if played is not None:
             modes.add(played.mode)
 
-    assert {"Sauspiel", "Solo", "Ramsch", "Wenz"} <= modes
+    assert {"Sauspiel", "Hochzeit", "Solo", "Ramsch", "Wenz"} <= modes
