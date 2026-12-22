@@ -5,7 +5,6 @@ from system.Renderer import YesNoKind, ColorChoiceKind
 from player_classes.bot_strategy import (
     best_hochzeit_swap_card,
     wants_to_double_game_value,
-    wants_to_shoot,
 )
 from player_classes.card_play_strategy import choose_card_to_play
 from player_classes.game_choice import (
@@ -16,6 +15,7 @@ from player_classes.game_choice import (
     wants_to_play,
 )
 from player_classes.game_evaluation import Stakes
+from player_classes.shooting import wants_to_shoot
 import random
 
 if TYPE_CHECKING:
@@ -54,8 +54,8 @@ class Player:
         # playing order, 0 leads the first trick, and the agreed prices.
         self.table_position: int = 0
         self.stakes: Stakes = Stakes()
-        # Table positions of everybody who doubled the game value; None while
-        # that is unknown.
+        # Table positions of everybody who has doubled the game value so far;
+        # None while that is unknown.
         self.doublers: tuple[int, ...] | None = None
 
     def __repr__(self) -> str:
@@ -198,6 +198,7 @@ class Player:
         trumps: list[Card] | None = None,
         is_tout: bool = False,
         is_ramsch: bool = False,
+        context: CardPlayContext | None = None,
     ) -> bool:
         """
         Asks the player whether he wants to shoot or not.
@@ -213,6 +214,9 @@ class Player:
         :param is_ramsch: Whether the current round is a Ramsch, used by Bots to judge their
             hand. Ignored by human players.
         :type is_ramsch: bool
+        :param context: What the table has seen so far, used by Bots to judge their hand.
+            Ignored by human players.
+        :type context: CardPlayContext | None
         :return: A boolean indicating whether the player wants to shoot or not
         :rtype: bool
         """
@@ -286,7 +290,9 @@ class Bot(Player):
         return True
 
     def ask_double_game_value(self) -> bool:
-        return wants_to_double_game_value(player_cards=self.player_cards)
+        return wants_to_double_game_value(
+            player_cards=self.player_cards, earlier_doubles=len(self.doublers or ())
+        )
 
     def _hand_value(self) -> HandValue:
         """What the current hand is worth, remembered until it changes."""
@@ -385,10 +391,10 @@ class Bot(Player):
         trumps: list[Card] | None = None,
         is_tout: bool = False,
         is_ramsch: bool = False,
+        context: CardPlayContext | None = None,
     ) -> bool:
+        if context is None:
+            return False
         return wants_to_shoot(
-            player_cards=self.player_cards,
-            trumps=trumps or [],
-            is_tout=is_tout,
-            is_ramsch=is_ramsch,
+            player=self, context=context, shoots_back=ask_shoot_back
         )

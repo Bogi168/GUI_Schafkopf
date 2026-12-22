@@ -19,7 +19,7 @@ from benchmarks.bot_duel import (
     play_deal,
     report,
 )
-from player_classes import game_evaluation, lookahead
+from player_classes import game_evaluation, lookahead, shooting
 from player_classes.Player import Bot
 from player_classes.card_play_strategy import choose_card_to_play
 
@@ -27,6 +27,7 @@ from player_classes.card_play_strategy import choose_card_to_play
 @pytest.fixture(autouse=True)
 def quick_thinking(monkeypatch):
     monkeypatch.setattr(lookahead, "_IMAGINED_HANDS", 10)
+    monkeypatch.setattr(shooting, "_IMAGINED_HANDS", 10)
     monkeypatch.setattr(game_evaluation, "_IMAGINED_DEALS", 10)
 
 

@@ -21,8 +21,10 @@ from typing import TYPE_CHECKING
 from player_classes.bidding_clues import (
     Clue,
     doubling_clue,
+    hochzeit_partner_clue,
     passed_before_sauspiel,
     sauspiel_clue,
+    shooter_clue,
     solo_clue,
     wenz_clue,
 )
@@ -52,7 +54,6 @@ if TYPE_CHECKING:
 _IMAGINED_HANDS = 40
 # Give up on imagining when the constraints leave next to nothing.
 _MIN_IMAGINED_HANDS = 8
-_MAX_ATTEMPTS = 6 * _IMAGINED_HANDS
 # This many times more hands are imagined first, and those that go best with
 # the bidding are kept (see bidding_clues).
 _HANDS_TO_PICK_FROM = 3
@@ -118,8 +119,10 @@ class PublicView:
         self.seat = self._order.index(player)
         self.hand = [card_id(card) for card in player.player_cards]
         self.trick = [card_id(card) for _, card in context.current_trick]
+        # Whoever is asked about shooting back may have played to this trick.
+        size_before_trick = len(self.hand) + (self.seat < len(self.trick))
         self.hand_sizes = [
-            len(self.hand) - (1 if seat < len(self.trick) else 0) for seat in range(4)
+            size_before_trick - (seat < len(self.trick)) for seat in range(4)
         ]
 
         # Suits each seat is known to be out of, and the cards it has played.
@@ -310,6 +313,20 @@ class PublicView:
                 clues.append((seat, wenz_clue(self.rules)))
             else:
                 clues.append((seat, solo_clue(self.rules)))
+        if context.known_trumpless:
+            partner = next(
+                seat
+                for seat, side in enumerate(self._sides)
+                if side == self._chooser_side
+                and self._order[seat] not in context.known_trumpless
+            )
+            clues.append((partner, hochzeit_partner_clue))
+        # In a Tout or a Wenz, a trick or two are reason enough to shoot.
+        if not context.is_tout and len(context.trumps) > _WENZ_TRUMPS:
+            clues += [
+                (self._order.index(shooter), shooter_clue(self.rules))
+                for shooter in context.shooters
+            ]
         return [(seat, clue) for seat, clue in clues if seat != self.seat]
 
     def likelihood(self, state: HandState) -> float:
@@ -328,10 +345,15 @@ class PublicView:
         return likelihood
 
 
-def _imagine_hands(view: PublicView) -> list[HandState]:
-    wanted = _IMAGINED_HANDS * _HANDS_TO_PICK_FROM
+def imagine_hands(
+    view: PublicView, amount: int, to_pick_from: int = _HANDS_TO_PICK_FROM
+) -> list[HandState]:
+    """Up to ``amount`` ways the hidden cards may be spread, preferring those
+    that go with the bidding."""
+
+    wanted = amount * to_pick_from
     hands: list[tuple[float, HandState]] = []
-    for _ in range(_MAX_ATTEMPTS):
+    for _ in range(2 * wanted):
         hand = view.imagine_hand()
         if hand is None:
             continue
@@ -342,7 +364,7 @@ def _imagine_hands(view: PublicView) -> list[HandState]:
         if len(hands) == wanted:
             break
     hands.sort(key=lambda weighted: weighted[0], reverse=True)
-    return [hand for _, hand in hands[:_IMAGINED_HANDS]]
+    return [hand for _, hand in hands[:amount]]
 
 
 def _distinct_cards(view: PublicView, cards: list[int]) -> list[int]:
@@ -525,7 +547,7 @@ def think_ahead(
     if not alternatives:
         return rule_card
 
-    imagined_hands = _imagine_hands(view)
+    imagined_hands = imagine_hands(view, _IMAGINED_HANDS)
     if len(imagined_hands) < _MIN_IMAGINED_HANDS:
         return rule_card
 

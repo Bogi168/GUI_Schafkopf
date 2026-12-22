@@ -23,8 +23,7 @@ from card_classes.CardPowerCalculator import (
     SoloCardPowerCalculator,
     WenzCardPowerCalculator,
 )
-from player_classes.bidding_clues import STRENGTHS
-from player_classes.bot_strategy import DOUBLE_GAME_VALUE_THRESHOLD
+from player_classes.bot_strategy import doubling_strength, is_worth_doubling
 from player_classes.hand_simulation import (
     CHOOSERLESS,
     FULL_DECK,
@@ -47,13 +46,16 @@ _RAMSCH_DEALS_FACTOR = 4
 # How often to look for a first half that fits the doubling decision.
 _MAX_REDEALS = 40
 
+# doubling_strength of single cards.
+DOUBLING_STRENGTHS = [doubling_strength([card]) for card in FULL_DECK]
+
 _OBER_AND_UNTER = (Type.OBER, Type.UNTER)
 # Those that have to be told the trump colour (GeierCardPowerCalculator is a
 # WenzCardPowerCalculator, too).
 _FREE_COLOR_CALCULATORS = (SoloCardPowerCalculator, WenzCardPowerCalculator)
 _ALONE_OPPONENTS = 3
-_MIN_RUNNERS = 3
-_MIN_WENZ_RUNNERS = 2
+MIN_RUNNERS = 3
+MIN_WENZ_RUNNERS = 2
 _ALL_TRICKS = 8
 # A Solo, Colored Wenz or Colored Geier is only worth a thought in the colours
 # that give the most trumps.
@@ -160,9 +162,10 @@ def _deal_hidden_cards(
     # Good first halves are scarce, so deal them first.
     for seat in sorted(seats, key=lambda seat: seat not in doublers):
         first_half = rest[:half]
+        earlier = sum(doubler < seat for doubler in doublers)
         for _ in range(_MAX_REDEALS):
-            strength = sum(map(STRENGTHS.__getitem__, first_half))
-            if (strength >= DOUBLE_GAME_VALUE_THRESHOLD) == (seat in doublers):
+            strength = sum(map(DOUBLING_STRENGTHS.__getitem__, first_half))
+            if is_worth_doubling(strength, earlier) == (seat in doublers):
                 break
             first_half = dealer.sample(rest, half)
         hands[seat] = first_half
@@ -193,7 +196,7 @@ def _imagine_deals(
     return deals
 
 
-def _signed_runners(rules: CardRules, team_cards: set[int], minimum: int) -> int:
+def signed_runners(rules: CardRules, team_cards: set[int], minimum: int) -> int:
     """How many top trumps in a row one team holds; the result is the same
     whichever team that is."""
 
@@ -212,7 +215,7 @@ def _play_team_game(
     sides: list[int],
     price: int,
     stakes: Stakes,
-    minimum_runners: int = _MIN_RUNNERS,
+    minimum_runners: int = MIN_RUNNERS,
 ) -> tuple[int, int, HandState]:
     """The chooser team's (side 1) result per opponent, the value of its
     runners and how the hand ended."""
@@ -220,7 +223,7 @@ def _play_team_game(
     team_cards = {
         card for hand, side in zip(hands, sides) if side for card in hand
     }
-    runners = stakes.base_price * _signed_runners(rules, team_cards, minimum_runners)
+    runners = stakes.base_price * signed_runners(rules, team_cards, minimum_runners)
     final = play_out(
         rules,
         HandState([hand[:] for hand in hands], sides, chooser_side=1, leader=0),
@@ -320,7 +323,7 @@ def estimate_solo(
     return _estimate_colored_game(
         SoloCardPowerCalculator,
         _OBER_AND_UNTER,
-        _MIN_RUNNERS,
+        MIN_RUNNERS,
         player_cards,
         position,
         stakes,
@@ -337,7 +340,7 @@ def estimate_colored_wenz(
     return _estimate_colored_game(
         WenzCardPowerCalculator,
         (Type.UNTER,),
-        _MIN_WENZ_RUNNERS,
+        MIN_WENZ_RUNNERS,
         player_cards,
         position,
         stakes,
@@ -354,7 +357,7 @@ def estimate_colored_geier(
     return _estimate_colored_game(
         GeierCardPowerCalculator,
         (Type.OBER,),
-        _MIN_WENZ_RUNNERS,
+        MIN_WENZ_RUNNERS,
         player_cards,
         position,
         stakes,
@@ -374,7 +377,7 @@ def estimate_wenz(
         _imagine_deals(player_cards, position, doublers),
         stakes,
         None,
-        _MIN_WENZ_RUNNERS,
+        MIN_WENZ_RUNNERS,
     )
 
 
@@ -390,7 +393,7 @@ def estimate_geier(
         _imagine_deals(player_cards, position, doublers),
         stakes,
         None,
-        _MIN_WENZ_RUNNERS,
+        MIN_WENZ_RUNNERS,
     )
 
 

@@ -6,7 +6,7 @@ import pytest
 
 from benchmarks.bot_duel import Brain, play_deal
 from card_classes.CardPowerCalculator import SauspielCardPowerCalculator
-from player_classes import game_evaluation, lookahead
+from player_classes import game_evaluation, lookahead, shooting
 from player_classes.card_play_strategy import choose_card_to_play
 from player_classes.hand_simulation import FULL_DECK, HandState, card_id
 from player_classes.lookahead import PublicView, think_ahead
@@ -41,6 +41,7 @@ def _others(context):
 @pytest.fixture(autouse=True)
 def quick_thinking(monkeypatch):
     monkeypatch.setattr(lookahead, "_IMAGINED_HANDS", 10)
+    monkeypatch.setattr(shooting, "_IMAGINED_HANDS", 10)
     monkeypatch.setattr(game_evaluation, "_IMAGINED_DEALS", 10)
 
 
@@ -205,7 +206,7 @@ def _overrule_attempt(monkeypatch, hand, rule, other, gains=10.0, is_chooser=Fal
     results[card_id(_card(other))] = iter(gains)
     _with_results(monkeypatch, results)
     monkeypatch.setattr(
-        lookahead, "_imagine_hands", lambda view: [HandState([], [], 0, 0)] * 10
+        lookahead, "imagine_hands", lambda view, amount: [HandState([], [], 0, 0)] * 10
     )
     return think_ahead(player, cards, _card(rule), context)
 
@@ -319,7 +320,7 @@ def test_a_full_card_is_not_let_go(monkeypatch, trick, gains, overrules):
         },
     )
     monkeypatch.setattr(
-        lookahead, "_imagine_hands", lambda view: [HandState([], [], 0, 0)] * 10
+        lookahead, "imagine_hands", lambda view, amount: [HandState([], [], 0, 0)] * 10
     )
 
     decision = think_ahead(player, hand, hand[0], context)

@@ -72,7 +72,7 @@ class Game(ABC):
         self.trump_color: Color | None = trump_color
         # Wenz and Geier (and their Touts) pass a single trump type and
         # trump_color=None, which is the only combination yielding exactly 4
-        # trumps; bot_strategy.wants_to_shoot and lookahead rely on this to
+        # trumps; the bots (shooting and lookahead) rely on this to
         # detect the Wenz family via len(trumps).
         self.trumps: list[Card] = [
             card

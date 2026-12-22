@@ -69,7 +69,10 @@ class RoundManager:
         if self.active_team is None or players_team == self.active_team:
             return True
         shoots = player.ask_shoot(
-            trumps=self.trumps, is_tout=self.is_tout, is_ramsch=self.is_ramsch
+            trumps=self.trumps,
+            is_tout=self.is_tout,
+            is_ramsch=self.is_ramsch,
+            context=self._bot_context(player),
         )
         self.renderer.render_shoot_decision(player=player, shoots=shoots)
         if shoots:
@@ -81,6 +84,7 @@ class RoundManager:
                     trumps=self.trumps,
                     is_tout=self.is_tout,
                     is_ramsch=self.is_ramsch,
+                    context=self._bot_context(prev_active_player),
                 )
                 self.renderer.render_shoot_decision(
                     player=prev_active_player, shoots=shoots_back, is_shoot_back=True
@@ -155,10 +159,10 @@ class RoundManager:
             ),
         )
 
+    def _bot_context(self, player: Player) -> CardPlayContext | None:
+        return self._build_context(player) if player.is_bot else None
+
     def play_card(self, player: Player) -> None:
-        context: CardPlayContext | None = (
-            self._build_context(player) if player.is_bot else None
-        )
         was_lead: bool = self.lead_card is None
         card_decision: Card = player.get_card_play_decision(
             move_validator=lambda d, p=player: self.card_decision_validator.is_move_legal(
@@ -167,7 +171,7 @@ class RoundManager:
                 trumps=self.trumps,
                 lead_card=self.lead_card,
             ),
-            context=context,
+            context=self._bot_context(player),
         )
         self.played_cards.append(card_decision)
         self.card_decision_validator.notify_card_played(
@@ -249,7 +253,9 @@ class RamschRoundManager(RoundManager):
         self.active_players: list[Player] = []
 
     def handle_shooting(self, players_team: Team, player: Player) -> bool:
-        shoots = player.ask_shoot(is_ramsch=True)
+        shoots = player.ask_shoot(
+            is_ramsch=True, context=self._bot_context(player)
+        )
         self.renderer.render_shoot_decision(player=player, shoots=shoots)
         if shoots:
             self.amt_game_val_doubles += 1

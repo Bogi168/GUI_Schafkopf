@@ -7,11 +7,12 @@ from card_classes.Cards import Card, Cards, Color, Type
 from player_classes.Player import Bot
 from player_classes.bot_strategy import (
     best_hochzeit_swap_card,
+    can_guarantee_a_trick,
+    has_trump_majority,
     ramsch_risk,
     trump_strength,
     wants_to_double_game_value,
     wants_to_play_ramsch,
-    wants_to_shoot,
 )
 
 
@@ -277,22 +278,36 @@ def test_wants_to_double_game_value_true_for_very_strong_half_hand(
     assert wants_to_double_game_value(half_hand) is True
 
 
-def test_wants_to_double_game_value_true_at_threshold(
+def test_an_ober_and_a_sau_are_enough_to_double_first(
+    eichel_ober, eichel_sau, herz_seven, eichel_seven, eichel_eight
+):
+    ober_and_sau = [eichel_ober, eichel_sau, eichel_seven, eichel_eight]
+    ober_and_trump = [eichel_ober, herz_seven, eichel_seven, eichel_eight]
+
+    assert wants_to_double_game_value(ober_and_sau) is True
+    assert wants_to_double_game_value(ober_and_trump) is False
+
+
+def test_doubling_again_takes_a_better_half_hand(
+    eichel_ober, eichel_unter, eichel_sau, eichel_seven, eichel_eight
+):
+    half_hand = [eichel_ober, eichel_unter, eichel_seven, eichel_eight]
+    better = [eichel_ober, eichel_unter, eichel_sau, eichel_seven]
+
+    assert wants_to_double_game_value(half_hand, earlier_doubles=1) is True
+    assert wants_to_double_game_value(half_hand, earlier_doubles=2) is False
+    assert wants_to_double_game_value(better, earlier_doubles=2) is True
+
+
+def test_bots_hear_who_doubled_before_them(
     eichel_ober, eichel_unter, eichel_seven, eichel_eight
 ):
-    # 1 Ober + 1 Unter = 5.0, exactly at the best-response threshold.
-    half_hand = [eichel_ober, eichel_unter, eichel_seven, eichel_eight]
+    bot = _bot([eichel_ober, eichel_unter, eichel_seven, eichel_eight])
 
-    assert wants_to_double_game_value(half_hand) is True
-
-
-def test_wants_to_double_game_value_false_just_below_threshold(
-    eichel_ober, eichel_sau, eichel_seven, eichel_eight
-):
-    # 1 Ober + 1 non-trump Sau = 4.5, just below the threshold.
-    half_hand = [eichel_ober, eichel_sau, eichel_seven, eichel_eight]
-
-    assert wants_to_double_game_value(half_hand) is False
+    bot.doublers = ()
+    assert bot.ask_double_game_value() is True
+    bot.doublers = (0, 1)
+    assert bot.ask_double_game_value() is False
 
 
 def test_wants_to_double_game_value_false_for_average_half_hand(
@@ -320,68 +335,7 @@ def test_bot_ask_double_game_value_delegates_to_wants_to_double_game_value(
     assert _bot(weak_half_hand).ask_double_game_value() is False
 
 
-def test_wants_to_shoot_true_with_majority_of_trumps(sauspiel_trumps):
-    # All 4 Ober + all 4 Unter = 8 of the 14 Sauspiel trumps - far above the
-    # "6 trumps with some higher Obers" bar.
-    hand = sauspiel_trumps[:8]
-
-    assert wants_to_shoot(hand, sauspiel_trumps) is True
-
-
-def test_wants_to_shoot_true_at_normal_threshold(
-    eichel_ober,
-    gruen_ober,
-    herz_ober,
-    herz_sau,
-    herz_ten,
-    eichel_seven,
-    gruen_seven,
-    schellen_seven,
-    sauspiel_trumps,
-):
-    # 3 Ober (9.0) + 2 Herz trumps (2.0) = 11.0 - exactly the best-response
-    # threshold: a genuinely dominant trump holding.
-    hand = [
-        eichel_ober,
-        gruen_ober,
-        herz_ober,
-        herz_sau,
-        herz_ten,
-        eichel_seven,
-        gruen_seven,
-        schellen_seven,
-    ]
-
-    assert wants_to_shoot(hand, sauspiel_trumps) is True
-
-
-def test_wants_to_shoot_false_below_normal_threshold(
-    eichel_ober,
-    gruen_ober,
-    herz_ober,
-    eichel_sau,
-    gruen_seven,
-    schellen_seven,
-    eichel_seven,
-    eichel_eight,
-    sauspiel_trumps,
-):
-    # 3 Ober (9.0) + 1 non-trump Sau (1.5) = 10.5 - just below the threshold.
-    hand = [
-        eichel_ober,
-        gruen_ober,
-        herz_ober,
-        eichel_sau,
-        gruen_seven,
-        schellen_seven,
-        eichel_seven,
-        eichel_eight,
-    ]
-
-    assert wants_to_shoot(hand, sauspiel_trumps) is False
-
-
-def test_wants_to_shoot_true_with_majority_of_wenz_trumps(
+def test_three_unter_are_a_trump_majority(
     wenz_trumps,
     eichel_unter,
     gruen_unter,
@@ -404,10 +358,10 @@ def test_wants_to_shoot_true_with_majority_of_wenz_trumps(
         gruen_koenig,
     ]
 
-    assert wants_to_shoot(hand, wenz_trumps) is True
+    assert has_trump_majority(hand, wenz_trumps) is True
 
 
-def test_wants_to_shoot_false_with_half_of_wenz_trumps(
+def test_two_unter_are_no_trump_majority(
     wenz_trumps,
     eichel_unter,
     gruen_unter,
@@ -430,66 +384,10 @@ def test_wants_to_shoot_false_with_half_of_wenz_trumps(
         schellen_koenig,
     ]
 
-    assert wants_to_shoot(hand, wenz_trumps) is False
+    assert has_trump_majority(hand, wenz_trumps) is False
 
 
-def test_wants_to_shoot_false_without_trumps(sauspiel_trumps):
-    # An empty trumps list means the game mode is unknown - shooting
-    # cannot be judged without it.
-    hand = sauspiel_trumps[:8]
-
-    assert wants_to_shoot(hand, []) is False
-
-
-def test_wants_to_shoot_ramsch_true_for_low_risk_hand(
-    eichel_seven,
-    eichel_eight,
-    eichel_nine,
-    eichel_koenig,
-    gruen_seven,
-    gruen_eight,
-    schellen_seven,
-    schellen_eight,
-):
-    hand = [
-        eichel_seven,
-        eichel_eight,
-        eichel_nine,
-        eichel_koenig,
-        gruen_seven,
-        gruen_eight,
-        schellen_seven,
-        schellen_eight,
-    ]
-
-    assert wants_to_shoot(hand, [], is_ramsch=True) is True
-
-
-def test_wants_to_shoot_ramsch_false_for_trump_heavy_hand(
-    eichel_ober,
-    gruen_ober,
-    herz_ober,
-    schellen_ober,
-    eichel_unter,
-    gruen_unter,
-    herz_sau,
-    herz_koenig,
-):
-    hand = [
-        eichel_ober,
-        gruen_ober,
-        herz_ober,
-        schellen_ober,
-        eichel_unter,
-        gruen_unter,
-        herz_sau,
-        herz_koenig,
-    ]
-
-    assert wants_to_shoot(hand, [], is_ramsch=True) is False
-
-
-def test_wants_to_shoot_tout_false_when_higher_trumps_can_block_every_trick(
+def test_a_trick_is_guaranteed_false_when_higher_trumps_can_block_every_trick(
     herz_ober, schellen_ober, sauspiel_trumps
 ):
     # Herz Ober and Schellen Ober rank below Eichel Ober and Gruen Ober - if
@@ -497,10 +395,10 @@ def test_wants_to_shoot_tout_false_when_higher_trumps_can_block_every_trick(
     # held trump can ever win a trick.
     hand = [herz_ober, schellen_ober]
 
-    assert wants_to_shoot(hand, sauspiel_trumps, is_tout=True) is False
+    assert can_guarantee_a_trick(hand, sauspiel_trumps) is False
 
 
-def test_wants_to_shoot_tout_true_with_an_extra_trump_to_outlast_higher_ones(
+def test_a_trick_is_guaranteed_true_with_an_extra_trump_to_outlast_higher_ones(
     herz_ober, schellen_ober, eichel_unter, sauspiel_trumps
 ):
     # The chooser can only play Eichel Ober and Gruen Ober once each - in
@@ -508,13 +406,13 @@ def test_wants_to_shoot_tout_true_with_an_extra_trump_to_outlast_higher_ones(
     # an Ober for a guaranteed trick win.
     hand = [herz_ober, schellen_ober, eichel_unter]
 
-    assert wants_to_shoot(hand, sauspiel_trumps, is_tout=True) is True
+    assert can_guarantee_a_trick(hand, sauspiel_trumps) is True
 
 
-def test_wants_to_shoot_tout_false_without_any_trumps_held(eichel_sau, sauspiel_trumps):
+def test_a_trick_is_guaranteed_false_without_any_trumps_held(eichel_sau, sauspiel_trumps):
     hand = [eichel_sau]
 
-    assert wants_to_shoot(hand, sauspiel_trumps, is_tout=True) is False
+    assert can_guarantee_a_trick(hand, sauspiel_trumps) is False
 
 
 def test_low_trumps_of_a_colored_wenz_do_not_count_as_unter():
@@ -533,17 +431,17 @@ def test_low_trumps_of_a_colored_wenz_do_not_count_as_unter():
     assert trump_strength(trumps[2:9], trumps) == 2 * 3 + 5 * 1
 
 
-def test_wants_to_shoot_wenz_tout_true_holding_strongest_unter_alone(
+def test_a_trick_is_guaranteed_in_a_wenz_tout_true_holding_strongest_unter_alone(
     eichel_unter, wenz_trumps
 ):
     # Eichel Unter is the strongest of the 4 trumps - no other trump can
     # ever beat it.
     hand = [eichel_unter]
 
-    assert wants_to_shoot(hand, wenz_trumps, is_tout=True) is True
+    assert can_guarantee_a_trick(hand, wenz_trumps) is True
 
 
-def test_wants_to_shoot_wenz_tout_false_holding_only_lower_trumps(
+def test_a_trick_is_guaranteed_in_a_wenz_tout_false_holding_only_lower_trumps(
     herz_unter, schellen_unter, wenz_trumps
 ):
     # Herz Unter and Schellen Unter rank below Eichel Unter and Gruen Unter -
@@ -551,94 +449,17 @@ def test_wants_to_shoot_wenz_tout_false_holding_only_lower_trumps(
     # win a trick.
     hand = [herz_unter, schellen_unter]
 
-    assert wants_to_shoot(hand, wenz_trumps, is_tout=True) is False
+    assert can_guarantee_a_trick(hand, wenz_trumps) is False
 
 
-def test_wants_to_shoot_wenz_tout_true_with_three_lower_trumps(
+def test_a_trick_is_guaranteed_in_a_wenz_tout_true_with_three_lower_trumps(
     gruen_unter, herz_unter, schellen_unter, wenz_trumps
 ):
     # Holding 3 of the 4 trumps guarantees a trick even if the chooser
     # holds the strongest one.
     hand = [gruen_unter, herz_unter, schellen_unter]
 
-    assert wants_to_shoot(hand, wenz_trumps, is_tout=True) is True
-
-
-def test_bot_ask_shoot_delegates_to_wants_to_shoot(
-    eichel_ober,
-    gruen_ober,
-    herz_ober,
-    eichel_unter,
-    herz_sau,
-    herz_ten,
-    herz_koenig,
-    herz_nine,
-    eichel_seven,
-    gruen_seven,
-    schellen_seven,
-    sauspiel_trumps,
-):
-    strong_hand = [
-        eichel_ober,
-        gruen_ober,
-        herz_ober,
-        herz_sau,
-        herz_ten,
-        eichel_seven,
-        gruen_seven,
-        schellen_seven,
-    ]  # 3 Ober + 2 Herz trumps = 11.0
-    weak_hand = [
-        eichel_ober,
-        eichel_unter,
-        herz_sau,
-        herz_ten,
-        herz_koenig,
-        herz_nine,
-        eichel_seven,
-        gruen_seven,
-    ]  # 1 Ober + 1 Unter + 4 Herz trumps = 9.0
-
-    assert _bot(strong_hand).ask_shoot(trumps=sauspiel_trumps) is True
-    assert _bot(weak_hand).ask_shoot(trumps=sauspiel_trumps) is False
-
-
-def test_bot_ask_shoot_without_trumps_defaults_to_false(sauspiel_trumps):
-    assert _bot(sauspiel_trumps[:8]).ask_shoot() is False
-
-
-def test_bot_ask_shoot_tout_delegates_to_can_guarantee_a_trick(
-    herz_ober, schellen_ober, eichel_unter, sauspiel_trumps
-):
-    no_extra_trump = _bot([herz_ober, schellen_ober])
-    with_extra_trump = _bot([herz_ober, schellen_ober, eichel_unter])
-
-    assert no_extra_trump.ask_shoot(trumps=sauspiel_trumps, is_tout=True) is False
-    assert with_extra_trump.ask_shoot(trumps=sauspiel_trumps, is_tout=True) is True
-
-
-def test_bot_ask_shoot_ramsch_delegates_to_wants_to_play_ramsch(
-    eichel_seven,
-    eichel_eight,
-    eichel_nine,
-    eichel_koenig,
-    gruen_seven,
-    gruen_eight,
-    schellen_seven,
-    schellen_eight,
-):
-    safe_hand = [
-        eichel_seven,
-        eichel_eight,
-        eichel_nine,
-        eichel_koenig,
-        gruen_seven,
-        gruen_eight,
-        schellen_seven,
-        schellen_eight,
-    ]
-
-    assert _bot(safe_hand).ask_shoot(is_ramsch=True) is True
+    assert can_guarantee_a_trick(hand, wenz_trumps) is True
 
 
 def test_best_hochzeit_swap_card_sheds_blanc_card_to_create_a_void(

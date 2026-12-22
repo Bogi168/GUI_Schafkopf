@@ -93,6 +93,24 @@ def test_prepare_cards_announces_double_game_value_decisions(schafkopf, monkeypa
     assert schafkopf.amount_game_value_doubles == 1
 
 
+def test_everybody_hears_who_doubled_before_them(schafkopf, monkeypatch):
+    heard = []
+    schafkopf.starter = schafkopf.players[0]
+    schafkopf.prepare_players()
+    for player in schafkopf.players:
+
+        def doubles(player=player):
+            heard.append(player.doublers)
+            return player.table_position in (0, 2)
+
+        monkeypatch.setattr(player, "ask_double_game_value", doubles)
+
+    schafkopf.prepare_cards()
+
+    assert heard == [(), (0,), (0,), (0, 2)]
+    assert all(player.doublers == (0, 2) for player in schafkopf.players)
+
+
 def test_prepare_cards_animates_shuffle_then_two_deals_in_turn_order(schafkopf):
     renderer = schafkopf.renderer
     players_in_turn_order = list(schafkopf.players)

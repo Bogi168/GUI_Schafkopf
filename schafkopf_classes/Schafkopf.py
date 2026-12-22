@@ -156,6 +156,7 @@ class Schafkopf:
         self.amount_game_value_doubles = 0
         doublers: list[int] = []
         for player in self.players:
+            player.doublers = tuple(doublers)
             doubles = player.ask_double_game_value()
             self.renderer.render_double_game_value_decision(player=player, doubles=doubles)
             if doubles:

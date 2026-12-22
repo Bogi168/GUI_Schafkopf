@@ -3,8 +3,9 @@ import pytest
 from card_classes.Cards import Card, Color, Type
 from player_classes import game_evaluation
 from player_classes.bidding_clues import STRENGTHS
-from player_classes.bot_strategy import DOUBLE_GAME_VALUE_THRESHOLD
+from player_classes.bot_strategy import is_worth_doubling
 from player_classes.game_evaluation import (
+    DOUBLING_STRENGTHS,
     Stakes,
     estimate_colored_geier,
     estimate_colored_wenz,
@@ -101,13 +102,14 @@ def test_the_same_hand_is_always_worth_the_same():
     assert first == estimate_sauspiel(hand[::-1], 1, Color.EICHEL, _STAKES, (2,))
 
 
-def test_opponents_who_doubled_make_a_solo_worth_less():
+def test_an_opponent_who_doubled_makes_a_solo_worth_less(monkeypatch):
+    monkeypatch.setattr(game_evaluation, "_IMAGINED_DEALS", 1000)
     hand = _cards("EO HO GU HA HX HK E7 GA")
 
     def solo(doublers):
         return estimate_solo(hand, 0, _STAKES, doublers).value
 
-    assert solo((1, 2, 3)) < solo(())
+    assert solo((1,)) < solo(())
 
 
 @pytest.mark.parametrize("doublers", [None, (), (2,), (0, 1, 3)])
@@ -124,8 +126,11 @@ def test_imagined_deals_are_complete_and_fit_the_doubling(doublers):
         assert all(len(cards) == 8 for cards in hands)
         if doublers is not None:
             fitting += sum(
-                (sum(STRENGTHS[card] for card in hands[seat][:4])
-                 >= DOUBLE_GAME_VALUE_THRESHOLD) == (seat in doublers)
+                is_worth_doubling(
+                    sum(DOUBLING_STRENGTHS[card] for card in hands[seat][:4]),
+                    sum(doubler < seat for doubler in doublers),
+                )
+                == (seat in doublers)
                 for seat in (0, 2, 3)
             )
     if doublers is not None:

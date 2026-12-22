@@ -21,33 +21,21 @@ _TRUMP_HERZ_STRENGTH = 1.0
 _SAU_STRENGTH = 1.5
 
 # Doubling the game value happens after seeing only the first half of the
-# hand (4 of 8 cards) and amplifies this player's final outcome, win or
-# lose. The threshold was tuned by a best-response sweep: one bot's
-# threshold varied against three reference bots, measuring the varied bot's
-# own EV in real play. A naive force-double-vs-not A/B overstates low
-# thresholds because it doubles opponents at random, breaking the real
-# correlation that opponents double exactly when they are strong (and you
-# are about to lose) - doubling is a shared multiplier, so that correlation
-# matters. The best response settles here.
-DOUBLE_GAME_VALUE_THRESHOLD = 5.0
+# hand (4 of 8 cards) and amplifies this player's final outcome, win or lose.
+# So it pays with every first half that earns money on average: measured over
+# 48,000 of them, that begins at a strength of about 4.5, with a Sau counting
+# more than usual. Whoever doubled before is strong as well, which takes a
+# better hand to double again. Among the rules tried, this one earned 0.5
+# cents more per decision than asking for a hand_strength of 5.
+_DOUBLING_THRESHOLD = 4.5
+_DOUBLING_SAU_STRENGTH = 2.0
+_THRESHOLD_PER_EARLIER_DOUBLE = 0.5
 
 # Wenz/Geier and their Touts: only the 4 Unter (or Ober) are trumps.
-_WENZ_TRUMP_COUNT = 4
+WENZ_TRUMP_COUNT = 4
 # Colored Wenz/Geier and their Touts: 4 Unter (or Ober) and the 7 other cards
 # of the trump color.
 COLORED_WENZ_TRUMP_COUNT = 11
-
-# Sauspiel/Hochzeit/Solo (non-Tout) shooting. Shooting doubles the stake and
-# flips the active team, so like doubling it must be tuned by a best-response
-# sweep, not a 50/50 A/B (which overstates aggression by shooting opponents
-# at random instead of when they are strong). The sweep - one bot's shoot
-# threshold varied against three reference bots, measuring its own EV - rises
-# steeply to a flat plateau from ~11 upward (+2.2 cents at 11, vs +1.3 at 10
-# and -1.3 at 9): shooting only pays on a genuinely dominant trump holding,
-# e.g. 2 Obers plus 5 trump-color cards, or 3 Obers plus 2 more trumps.
-# Colored Wenz and Geier share it: a lone shot at 5 to 7 loses about 18 to 34
-# cents there, and from 8 on no gain was certain (1,200 games).
-_SHOOT_THRESHOLD_NORMAL = 11.0
 
 # Ramsch risk weights: how much each card contributes to the danger of
 # ending up with the most points. Ober/Unter and Herz cards are trumps in
@@ -89,17 +77,34 @@ def hand_strength(player_cards: list[Card]) -> float:
     return score
 
 
-def wants_to_double_game_value(player_cards: list[Card]) -> bool:
+def doubling_strength(player_cards: list[Card]) -> float:
+    """hand_strength, but with the worth of a Sau for doubling."""
+
+    saus = sum(
+        card.card_type == Type.SAU and card.card_color != Color.HERZ
+        for card in player_cards
+    )
+    return hand_strength(player_cards) + saus * (
+        _DOUBLING_SAU_STRENGTH - _SAU_STRENGTH
+    )
+
+
+def is_worth_doubling(strength: float, earlier_doubles: int) -> bool:
+    """Whether a first half of this doubling_strength should be doubled after
+    ``earlier_doubles`` players did so."""
+
+    return strength >= (
+        _DOUBLING_THRESHOLD + _THRESHOLD_PER_EARLIER_DOUBLE * earlier_doubles
+    )
+
+
+def wants_to_double_game_value(
+    player_cards: list[Card], earlier_doubles: int = 0
+) -> bool:
     """Decides whether a bot doubles the game value after seeing the first
-    half of its hand.
+    half of its hand (see _DOUBLING_THRESHOLD)."""
 
-    Doubling raises the stakes for every player for the rest of the hand,
-    so it is only worth the risk when the cards seen so far already look
-    excellent on their own - strong enough to match a full hand the bot
-    would normally be happy to play (see DOUBLE_GAME_VALUE_THRESHOLD).
-    """
-
-    return hand_strength(player_cards) >= DOUBLE_GAME_VALUE_THRESHOLD
+    return is_worth_doubling(doubling_strength(player_cards), earlier_doubles)
 
 
 def _non_trump_color_count(player_cards: list[Card], color: Color) -> int:
@@ -214,7 +219,7 @@ def trump_strength(player_cards: list[Card], trumps: list[Card]) -> float:
     return score
 
 
-def _can_guarantee_a_trick(player_cards: list[Card], trumps: list[Card]) -> bool:
+def can_guarantee_a_trick(player_cards: list[Card], trumps: list[Card]) -> bool:
     """In a Tout, decides whether the player can force a trick win no
     matter how the game chooser plays.
 
@@ -232,46 +237,7 @@ def _can_guarantee_a_trick(player_cards: list[Card], trumps: list[Card]) -> bool
     return len(held_ranks) > min(held_ranks)
 
 
-def wants_to_shoot(
-    player_cards: list[Card],
-    trumps: list[Card],
-    is_tout: bool = False,
-    is_ramsch: bool = False,
-) -> bool:
-    """Decides whether a bot shoots (or shoots back), doubling the game
-    value and turning its own team into the active team for the rest of
-    the hand.
+def has_trump_majority(player_cards: list[Card], trumps: list[Card]) -> bool:
+    """Whether nobody else, the chooser included, can hold as many trumps."""
 
-    Shooting is a high-risk bet: it doubles the stakes for everyone, win
-    or lose. The bar for it depends on the game mode:
-
-    - Ramsch has no active team to challenge - shooting only signals that
-      this hand is safe enough that the bot would have volunteered for a
-      Ramsch itself (see wants_to_play_ramsch).
-    - In a Tout, the game chooser must win every trick, so a bot that can
-      force at least one trick win on its own (see _can_guarantee_a_trick)
-      guarantees the chooser loses and should always shoot.
-    - In Wenz and Geier, a strict majority of the 4 trumps (3 or more) means no other
-      player - including the chooser - can hold more, which is
-      "incredibly good" on its own.
-    - In Sauspiel/Hochzeit/Solo, a strict trump majority is far too rare to
-      be useful; instead a hand around "6 trumps including some of the
-      higher Obers" (see _SHOOT_THRESHOLD_NORMAL) is a clear enough edge.
-    """
-
-    if is_ramsch:
-        return wants_to_play_ramsch(player_cards)
-
-    if not trumps:
-        return False
-
-    if is_tout:
-        return _can_guarantee_a_trick(player_cards, trumps)
-
-    # Only Wenz, Geier and their Touts build a trumps list this short (see Game.__init__);
-    # every other mode has at least 11 trumps.
-    if len(trumps) <= _WENZ_TRUMP_COUNT:
-        trump_count = sum(1 for card in player_cards if card in trumps)
-        return trump_count > len(trumps) / 2
-
-    return trump_strength(player_cards, trumps) >= _SHOOT_THRESHOLD_NORMAL
+    return sum(card in trumps for card in player_cards) > len(trumps) / 2

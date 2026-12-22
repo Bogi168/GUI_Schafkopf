@@ -24,6 +24,7 @@ don't work as baseline.
 from __future__ import annotations
 
 import argparse
+import inspect
 import math
 import random
 import subprocess
@@ -59,6 +60,7 @@ _STRATEGY_MODULES = (
     "game_choice",
     "partner_suspicion",
     "lookahead",
+    "shooting",
     "card_play_strategy",
     "Player",
 )
@@ -92,6 +94,17 @@ class _StrategyMixin:
             context=context,
         )
         player_cards.remove(decision)
+        return decision
+
+    def ask_shoot(self, **kwargs: Any) -> bool:
+        ask: Callable[..., bool] = super().ask_shoot  # type: ignore[misc]
+        # Older revisions don't look at the table before shooting.
+        if "context" not in inspect.signature(ask).parameters:
+            kwargs.pop("context", None)
+        # However much luck this uses up, the card play gets the same.
+        state = random.getstate()
+        decision = ask(**kwargs)
+        random.setstate(state)
         return decision
 
 
