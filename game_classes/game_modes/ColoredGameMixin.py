@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from game_classes.Game import Game
+from system.translations import Phrase
 
 if TYPE_CHECKING:
     from card_classes.Cards import Color
@@ -26,7 +27,7 @@ class ColoredGameMixin(Game):
 
     def display_detail(self) -> str | None:
         assert self.trump_color is not None
-        return f"{self.trump_color.display_name} trump"
+        return Phrase("{color} trump", color=self.trump_color.display_name)
 
     def display_detail_color(self) -> Color | None:
         return self.trump_color

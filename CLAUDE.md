@@ -83,6 +83,8 @@ Rather than putting game-specific logic in `Game`, each concrete game composes t
 
 `system/Renderer.py` defines the `Renderer` ABC with semantic render methods (`render`, `render_hand`, `render_played_card`, `render_trick_winner`, `render_game_result`) and ask methods (`ask_player_name`, `ask_play_again`, `ask_yes_no`, `ask_game_mode`, `ask_color`, `ask_card`). All game and player classes receive a `Renderer` instance — no direct `print`/`input` calls outside the renderer implementations. All display strings are pure functions in `system/text.py`.
 
+The GUI can be switched between English (default) and German at any time (`TableState.language`; the console stays English). Texts are created and stored in English and translated only when drawn: wrap whatever `system/gui/` draws in `state.translate(...)` and add the German text to `_GERMAN` in `system/translations.py`. A text with names or numbers in it has to be a `Phrase(template, **values)`, not an f-string. `tests/test_translations.py` draws every screen in both languages and finds texts without a translation.
+
 Two implementations exist:
 
 - `ConsoleRenderer` (in `system/Renderer.py`) — prints to stdout and reads from stdin. Used via `python3 -m system.run --console`.

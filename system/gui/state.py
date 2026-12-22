@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from system.translations import Language, translate
+
 if TYPE_CHECKING:
     from card_classes.Cards import Card, Color
     from game_classes.Game import Game
@@ -77,7 +79,11 @@ class PendingRequest:
 
 @dataclass
 class TableState:
-    """The full state of the table as the GUI should render it."""
+    """The full state of the table as the GUI should render it.
+
+    Texts are stored in English; `translate` is for drawing them."""
+
+    language: Language = Language.ENGLISH
 
     seat_names: list[str] = field(default_factory=lambda: ["", "", "", ""])
     seat_players: list[Player | None] = field(default_factory=lambda: [None, None, None, None])
@@ -136,3 +142,6 @@ class TableState:
     trick_collect: TrickCollectAnimation | None = None
     # Set by GUIRenderer._run_game if the game-logic thread crashes.
     game_error: str | None = None
+
+    def translate(self, text: str) -> str:
+        return translate(text, self.language)

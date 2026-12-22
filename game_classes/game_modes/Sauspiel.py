@@ -9,6 +9,7 @@ from money_handling.GameValueCalculator import SauspielGameValueCalculator
 from game_classes.TeamBuilder import SauspielTeamBuilder
 from game_classes.RunnersCalculator import RunnersCalculator
 from game_classes.game_modes.GameRegistry import GameRegistry
+from system.translations import Phrase
 
 if TYPE_CHECKING:
     from player_classes.Player import Player
@@ -125,7 +126,7 @@ class Sauspiel(Game):
         return round_manager
 
     def display_detail(self) -> str | None:
-        return f"{self.call_sau.card_color.display_name} Sau"
+        return Phrase("{color} Sau", color=self.call_sau.card_color.display_name)
 
     def display_detail_color(self) -> Color | None:
         return self.call_sau.card_color

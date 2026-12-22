@@ -14,6 +14,7 @@ from system.gui.renderer import GUIRenderer
 from system.gui.state import PendingRequest
 from system.Renderer import GameResult, PlayAgainDecision, YesNoKind
 from system.gui.renderer import _YES_NO_PROMPTS
+from system.translations import Language, translate
 
 
 @pytest.fixture
@@ -23,15 +24,16 @@ def renderer(players) -> GUIRenderer:
     return gui_renderer
 
 
+@pytest.mark.parametrize("language", list(Language))
 @pytest.mark.parametrize("kind", list(YesNoKind))
-def test_question_text_drops_console_wording(kind):
+def test_question_text_drops_console_wording(kind, language):
     pending = PendingRequest(
         kind="yes_no", player_name="Anna", title=_YES_NO_PROMPTS[kind]("Anna")
     )
 
-    text = question_text(pending)
+    text = question_text(pending, translate(pending.title, language))
 
-    assert "Y/N" not in text
+    assert "/N" not in text
     assert not text.startswith("Anna")
     assert text.endswith("?")
 

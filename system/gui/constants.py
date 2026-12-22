@@ -73,6 +73,9 @@ SEAT_HAND_CENTER = {LEFT: (170, 300), TOP: (TABLE_CENTER_X, 148), RIGHT: (830, 3
 SLATE_RECT = pygame.Rect(1008, 20, 252, 760)
 PREVIOUS_ROUND_BUTTON_RECT = pygame.Rect(1032, 654, 204, 46)
 MENU_BUTTON_RECT = pygame.Rect(1032, 712, 204, 46)
+# Top right corner of the pages before the match and of the menu
+LANGUAGE_BUTTON_SIZE = (96, 42)
+LANGUAGE_BUTTONS_TOPRIGHT = (1236, 24)
 
 # Stakes on the pre-game screen: (label, step, what the stake is for)
 STAKE_FIELDS = (

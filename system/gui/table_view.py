@@ -22,6 +22,7 @@ from system.gui.images import portrait, slate, suit_image, table_top
 from system.gui.painter import Painter, fit_text, text_width
 from system.gui.panels import Panels
 from system.gui.widgets import Button, TextInput
+from system.translations import Phrase
 
 if TYPE_CHECKING:
     from system.gui.state import PlayedCardEntry, TableState
@@ -37,6 +38,7 @@ class HitTestTargets(NamedTuple):
     previous_round_button: Button | None
     menu_button: Button | None
     menu_buttons: list[Button]
+    language_buttons: list[Button]
 
 
 def _progress(start_time: float, duration: float) -> float:
@@ -85,6 +87,7 @@ class TableView:
             previous_round_button=self._previous_round_button,
             menu_button=self._menu_button,
             menu_buttons=self._panels.menu_buttons,
+            language_buttons=self._panels.language_buttons,
         )
 
     @property
@@ -229,7 +232,8 @@ class TableView:
             )
 
     def _draw_human_seat(self, mouse_pos: tuple[int, int]) -> None:
-        name = fit_text(self.state.seat_names[c.BOTTOM] or "You", self.fonts.name, 220)
+        name = self.state.seat_names[c.BOTTOM] or self.state.translate("You")
+        name = fit_text(name, self.fonts.name, 220)
         x, y = c.SEAT_NAME_POS[c.BOTTOM]
         highlight = self._seat_highlight(c.BOTTOM)
         width = text_width(name, self.fonts.name)
@@ -293,7 +297,7 @@ class TableView:
         for entry in self.state.previous_round_cards:
             self._draw_played_card(entry)
         self.paint.text(
-            "Last trick. Click anywhere to close.",
+            self.state.translate("Last trick. Click anywhere to close."),
             self.fonts.heading,
             c.CHALK,
             (c.TABLE_CENTER_X, 560),
@@ -351,7 +355,13 @@ class TableView:
 
         y = rect.top + 206
         self.paint.lines(c.CHALK_DIM, [(left, y), (right, y)], 1)
-        self.paint.text("Balance", self.fonts.heading, c.CHALK, (left, y + 28), "midleft")
+        self.paint.text(
+            self.state.translate("Balance"),
+            self.fonts.heading,
+            c.CHALK,
+            (left, y + 28),
+            "midleft",
+        )
         for seat, player in enumerate(self.state.seat_players):
             if player is None:
                 continue
@@ -368,7 +378,9 @@ class TableView:
             showing = self.state.show_previous_round
             self._previous_round_button = Button(
                 rect=c.PREVIOUS_ROUND_BUTTON_RECT,
-                label="Hide last trick" if showing else "Show last trick",
+                label=self.state.translate(
+                    "Hide last trick" if showing else "Show last trick"
+                ),
             )
             self._previous_round_button.draw(self.paint, self.fonts, mouse_pos)
         self._draw_menu_button(mouse_pos)
@@ -382,18 +394,28 @@ class TableView:
                 self.paint.image(suit_image(color, 34), (left + 18 + index * 50, top + 108))
             return
 
-        name = state.current_game_mode
+        name = state.translate(state.current_game_mode)
         fits = text_width(name, self.fonts.title) <= right - left
         font = self.fonts.title if fits else self.fonts.heading
         self.paint.text(name, font, c.CHALK_YELLOW, (left, top + 48), "midleft")
         chooser = state.current_game_mode_chooser_seat
         partner = state.current_game_mode_partner_seat
-        who = "Everyone for themselves" if chooser is None else f"{state.seat_names[chooser]} plays"
+        if chooser is None:
+            who = state.translate("Everyone for themselves")
+        else:
+            who = state.translate(
+                Phrase("{player} plays", player=state.seat_names[chooser])
+            )
         lines = [who]
-        if partner is not None:
-            lines = [f"{who} with {state.seat_names[partner]}"]
+        if chooser is not None and partner is not None:
+            names = {
+                "player": state.seat_names[chooser],
+                "partner": state.seat_names[partner],
+            }
+            lines = [state.translate(Phrase("{player} plays with {partner}", **names))]
             if text_width(lines[0], self.fonts.body) > right - left:
-                lines = [who, f"with {state.seat_names[partner]}"]
+                with_partner = Phrase("with {partner}", partner=names["partner"])
+                lines = [who, state.translate(with_partner)]
         for index, line in enumerate(lines):
             self.paint.text(
                 fit_text(line, self.fonts.body, right - left),
@@ -410,11 +432,17 @@ class TableView:
                 )
                 x += 50
             self.paint.text(
-                state.current_game_mode_detail, self.fonts.name, c.CHALK, (x, top + 146), "midleft"
+                state.translate(state.current_game_mode_detail),
+                self.fonts.name,
+                c.CHALK,
+                (x, top + 146),
+                "midleft",
             )
 
     def _draw_menu_button(self, mouse_pos: tuple[int, int]) -> None:
-        self._menu_button = Button(rect=c.MENU_BUTTON_RECT, label="Menu", value="open_menu")
+        self._menu_button = Button(
+            rect=c.MENU_BUTTON_RECT, label=self.state.translate("Menu"), value="open_menu"
+        )
         self._menu_button.draw(self.paint, self.fonts, mouse_pos)
 
     # ------------------------------------------------------------------

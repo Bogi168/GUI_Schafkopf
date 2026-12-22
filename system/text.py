@@ -1,6 +1,8 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING
 
+from system.translations import Phrase
+
 if TYPE_CHECKING:
     from card_classes.Cards import Card, Color
     from player_classes.Player import Player
@@ -79,20 +81,20 @@ def tell_chosen_game_mode(
 
 def tell_player_wants_to_play(player_name: str, wants_to_play: bool) -> str:
     if wants_to_play:
-        return f"{player_name} wants to play."
+        return Phrase("{player} wants to play.", player=player_name)
     else:
-        return f"{player_name} does not want to play."
+        return Phrase("{player} does not want to play.", player=player_name)
 
 
 def tell_player_doubles_game_value(player_name: str) -> str:
-    return f"{player_name} doubles the game value!"
+    return Phrase("{player} doubles the game value!", player=player_name)
 
 
 def tell_player_hochzeit_partner_decision(player_name: str, accepts: bool) -> str:
     if accepts:
-        return f"{player_name} partners the Hochzeit!"
+        return Phrase("{player} partners the Hochzeit!", player=player_name)
     else:
-        return f"{player_name} does not want to partner the Hochzeit."
+        return Phrase("{player} does not want to partner the Hochzeit.", player=player_name)
 
 
 def tell_hochzeit_card_swap(chooser_name: str, partner_name: str) -> str:
@@ -101,16 +103,20 @@ def tell_hochzeit_card_swap(chooser_name: str, partner_name: str) -> str:
 
 def tell_player_shoots(player_name: str, is_shoot_back: bool = False) -> str:
     if is_shoot_back:
-        return f"{player_name} shoots back!"
+        return Phrase("{player} shoots back!", player=player_name)
     else:
-        return f"{player_name} shoots!"
+        return Phrase("{player} shoots!", player=player_name)
 
 
 def tell_player_chose_game_mode(player_name: str, game_mode: type[Game] | None) -> str:
     if game_mode is None:
-        return f"{player_name} passes."
+        return Phrase("{player} passes.", player=player_name)
     else:
-        return f"{player_name} chooses {game_mode.name}."
+        return Phrase(
+            "{player} chooses {game}.",
+            player=player_name,
+            game=Phrase(game_mode.name),
+        )
 
 
 def tell_game_mode_announcement(
@@ -137,11 +143,11 @@ prompt_play_again_message: str = "\nDo you want to play again? (Y/N): "
 
 
 def prompt_ask_to_double_game_value(player_name: str) -> str:
-    return f"{player_name}: Do you want to double the game value? (Y/N): "
+    return Phrase("{player}: Do you want to double the game value? (Y/N): ", player=player_name)
 
 
 def prompt_ask_to_choose_game(player_name: str) -> str:
-    return f"{player_name}: Do you want to choose a game (Y/N): "
+    return Phrase("{player}: Do you want to choose a game (Y/N): ", player=player_name)
 
 
 def prompt_choose_game(
@@ -167,19 +173,19 @@ def prompt_choose_color(player_name: str, valid_colors: dict[str, Color]) -> str
 
 
 def prompt_ask_for_hochzeit(player_name: str) -> str:
-    return f"{player_name}: Do you want to be the partner of the Hochzeit? (Y/N): "
+    return Phrase("{player}: Do you want to be the partner of the Hochzeit? (Y/N): ", player=player_name)
 
 
 def prompt_ask_for_ramsch(player_name: str) -> str:
-    return f"{player_name}: Do you want to play a Ramsch? (Y/N): "
+    return Phrase("{player}: Do you want to play a Ramsch? (Y/N): ", player=player_name)
 
 
 def prompt_ask_player_shoots(player_name: str) -> str:
-    return f"{player_name}: Do you want to shoot? (Y/N): "
+    return Phrase("{player}: Do you want to shoot? (Y/N): ", player=player_name)
 
 
 def prompt_ask_player_shoots_back(player_name: str) -> str:
-    return f"{player_name}: Do you want to shoot back? (Y/N): "
+    return Phrase("{player}: Do you want to shoot back? (Y/N): ", player=player_name)
 
 
 def prompt_ask_swap_card_decision(player_name: str, legal_mask: list[bool]) -> str:

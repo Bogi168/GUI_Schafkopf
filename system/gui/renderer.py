@@ -45,6 +45,7 @@ from system.text import (
     tell_player_shoots,
     tell_player_wants_to_play,
 )
+from system.translations import Phrase
 
 if TYPE_CHECKING:
     from card_classes.Cards import Card
@@ -466,9 +467,13 @@ class GUIRenderer(Renderer):
         detail_color: Color | None = None,
     ) -> None:
         if chooser is not None:
-            message = f"{chooser.player_name} chooses {game_mode_name}"
+            message = Phrase(
+                "{player} chooses {game}",
+                player=chooser.player_name,
+                game=Phrase(game_mode_name),
+            )
         else:
-            message = f"{game_mode_name} is being played"
+            message = Phrase("{game} is being played", game=Phrase(game_mode_name))
         self._announce_choice(message, detail=detail, detail_color=detail_color)
 
     def _announce_choice(
@@ -555,7 +560,9 @@ class GUIRenderer(Renderer):
         ]
         if quitting_possible:
             btn_options.append(("Skip", None))
-        title = f"{player.player_name}: Which game do you want to choose?"
+        title = Phrase(
+            "{player}: Which game do you want to choose?", player=player.player_name
+        )
         return self._request(
             kind="game_mode",
             player_name=player.player_name,
@@ -569,8 +576,11 @@ class GUIRenderer(Renderer):
         btn_options: list[tuple[str, Any]] = [
             (color.display_name, color) for color in options.values()
         ]
-        what = "Sau" if kind == ColorChoiceKind.SAU else "trump"
-        title = f"{player.player_name}: Which {what} color do you want to play?"
+        if kind == ColorChoiceKind.SAU:
+            template = "{player}: Which Sau color do you want to play?"
+        else:
+            template = "{player}: Which trump color do you want to play?"
+        title = Phrase(template, player=player.player_name)
         return self._request(
             kind="color",
             player_name=player.player_name,
@@ -622,6 +632,12 @@ class GUIRenderer(Renderer):
     # ------------------------------------------------------------------
     def _handle_click(self, pos: tuple[int, int]) -> None:
         hit_test = self.table_view.hit_test()
+
+        for button in hit_test.language_buttons:
+            if button.is_clicked(pos):
+                with self.lock:
+                    self.state.language = button.value
+                return
 
         # The in-game menu, when open, captures all clicks.
         with self.lock:

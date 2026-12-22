@@ -18,6 +18,7 @@ from system.gui.images import slate, suit_image
 from system.gui.painter import Painter, fit_text, line_height, text_width
 from system.gui.widgets import Button, TextInput, wrap_text
 from system.Renderer import PlayAgainDecision
+from system.translations import Language, Phrase
 
 if TYPE_CHECKING:
     from system.gui.state import PendingRequest, TableState
@@ -26,11 +27,12 @@ _SUIT_ORDER = (Color.EICHEL, Color.GRUEN, Color.HERZ, Color.SCHELLEN)
 _SCREEN_CENTER_X = c.WINDOW_WIDTH // 2
 
 
-def question_text(pending: PendingRequest) -> str:
-    """The question without the console's "Name:" prefix and "(Y/N):" suffix."""
+def question_text(pending: PendingRequest, title: str) -> str:
+    """The question without the console's "Name:" prefix and "(Y/N):" suffix.
+    `title` is the translated title of the request."""
 
-    text = pending.title.strip().removeprefix(f"{pending.player_name}:").strip()
-    text = re.sub(r"\s*\(Y/N\)[:\s]*$", "", text)
+    text = title.strip().removeprefix(f"{pending.player_name}:").strip()
+    text = re.sub(r"\s*\([YJ]/N\)[:\s]*$", "", text)
     if pending.kind == "yes_no" and not text.endswith("?"):
         text += "?"
     return text
@@ -48,10 +50,12 @@ class Panels:
         self.text_input = text_input
         self.buttons: list[Button] = []
         self.menu_buttons: list[Button] = []
+        self.language_buttons: list[Button] = []
 
     def reset(self) -> None:
         self.buttons = []
         self.menu_buttons = []
+        self.language_buttons = []
 
     def _slate(self, width: int, height: int, center: tuple[int, int]) -> pygame.Rect:
         # Even sizes keep the cached slate and its rect aligned.
@@ -64,6 +68,28 @@ class Panels:
     def _button(self, button: Button, mouse_pos: tuple[int, int]) -> None:
         button.draw(self.paint, self.fonts, mouse_pos)
         self.buttons.append(button)
+
+    def _t(self, text: str) -> str:
+        return self.state.translate(text)
+
+    def _language_buttons(
+        self, topright: tuple[int, int], mouse_pos: tuple[int, int]
+    ) -> None:
+        """One button per language, replacing those drawn before."""
+
+        width, height = c.LANGUAGE_BUTTON_SIZE
+        self.language_buttons = []
+        for index, language in enumerate(reversed(Language)):
+            button = Button(
+                rect=pygame.Rect(
+                    topright[0] - width - index * (width + 12), topright[1], width, height
+                ),
+                label=language.value,
+                value=language,
+                primary=language is self.state.language,
+            )
+            button.draw(self.paint, self.fonts, mouse_pos)
+            self.language_buttons.append(button)
 
     def _wrap(self, text: str, font: pygame.font.Font, width: int) -> list[str]:
         return wrap_text(text, font, width * c.RENDER_SCALE)
@@ -88,18 +114,22 @@ class Panels:
             self._draw_games(mouse_pos)
         else:
             self._draw_prices(mouse_pos)
+        self._language_buttons(c.LANGUAGE_BUTTONS_TOPRIGHT, mouse_pos)
 
     def _draw_player_name(self, mouse_pos: tuple[int, int]) -> None:
         rect = self._slate(480, 230, (_SCREEN_CENTER_X, 560))
         self.paint.text(
-            "What is your name?", self.fonts.heading, c.CHALK, (rect.centerx, rect.top + 46)
+            self._t("What is your name?"),
+            self.fonts.heading,
+            c.CHALK,
+            (rect.centerx, rect.top + 46),
         )
         self.text_input.rect = pygame.Rect(rect.centerx - 160, rect.top + 74, 320, 52)
         self.text_input.draw(self.paint, self.fonts)
         self._button(
             Button(
                 rect=pygame.Rect(rect.centerx - 90, rect.bottom - 76, 180, 48),
-                label="Sit down",
+                label=self._t("Sit down"),
                 enabled=bool(self.text_input.text.strip()),
                 primary=True,
             ),
@@ -110,13 +140,15 @@ class Panels:
         button_w, button_h, gap, columns = 172, 42, 10, 4
         rect = self._slate(780, 384, (_SCREEN_CENTER_X, 592))
         self.paint.text(
-            "What may be played?",
+            self._t("What may be played?"),
             self.fonts.heading,
             c.CHALK,
             (rect.centerx, rect.top + 42),
         )
         self.paint.text(
-            "Click a game to cross it out or bring it back. This goes for you and the bots.",
+            self._t(
+                "Click a game to cross it out or bring it back. This goes for you and the bots."
+            ),
             self.fonts.small,
             c.CHALK_DIM,
             (rect.centerx, rect.top + 74),
@@ -133,7 +165,7 @@ class Panels:
                     button_w,
                     button_h,
                 ),
-                label=game.name,
+                label=self._t(game.name),
                 value=game,
                 crossed_out=game in self.state.settings_barred_games,
             )
@@ -141,7 +173,7 @@ class Panels:
         self._button(
             Button(
                 rect=pygame.Rect(rect.centerx - 100, rect.bottom - 70, 200, 48),
-                label="Continue",
+                label=self._t("Continue"),
                 value="continue",
                 # Without any game every hand would be thrown in.
                 enabled=len(self.state.settings_barred_games) < len(games),
@@ -155,12 +187,18 @@ class Panels:
         rect = self._slate(620, 350, (_SCREEN_CENTER_X, 611))
         left, right = rect.left + 40, rect.right - 40
         self.paint.text(
-            "What are you playing for?", self.fonts.heading, c.CHALK, (left, rect.top + 38), "midleft"
+            self._t("What are you playing for?"),
+            self.fonts.heading,
+            c.CHALK,
+            (left, rect.top + 38),
+            "midleft",
         )
         for row, (label, step, purpose) in enumerate(c.STAKE_FIELDS):
             y = rect.top + 84 + row * 52
-            self.paint.text(label, self.fonts.name, c.CHALK, (left, y), "midleft")
-            self.paint.text(purpose, self.fonts.small, c.CHALK_DIM, (left + 66, y + 1), "midleft")
+            self.paint.text(self._t(label), self.fonts.name, c.CHALK, (left, y), "midleft")
+            self.paint.text(
+                self._t(purpose), self.fonts.small, c.CHALK_DIM, (left + 66, y + 1), "midleft"
+            )
             minus = pygame.Rect(right - 164, y - 21, 42, 42)
             plus = pygame.Rect(right - 42, y - 21, 42, 42)
             self._button(Button(rect=minus, label="−", value=("price", label, -step)), mouse_pos)
@@ -171,7 +209,10 @@ class Panels:
         self._draw_ramsch_limit(left, right, rect.top + 84 + len(c.STAKE_FIELDS) * 52, mouse_pos)
         start = pygame.Rect(rect.centerx - 100, rect.bottom - 70, 200, 48)
         self._button(
-            Button(rect=start, label="Start game", value="start_game", primary=True), mouse_pos
+            Button(
+                rect=start, label=self._t("Start game"), value="start_game", primary=True
+            ),
+            mouse_pos,
         )
 
     def _draw_ramsch_limit(
@@ -180,12 +221,15 @@ class Panels:
         """Unlimited or limited; the amount only shows up for a limit."""
 
         limit = self.state.settings_ramsch_limit
-        self.paint.text("Ramsch limit", self.fonts.name, c.CHALK, (left, y), "midleft")
+        self.paint.text(
+            self._t("Ramsch limit"), self.fonts.name, c.CHALK, (left, y), "midleft"
+        )
         choices = (("Unlimited", "off", limit is None), ("Limited", "on", limit is not None))
         for index, (label, change, chosen) in enumerate(choices):
             rect = pygame.Rect(left + 130 + index * 112, y - 21, 104, 42)
             value = ("ramsch_limit", change)
-            self._button(Button(rect=rect, label=label, value=value, primary=chosen), mouse_pos)
+            button = Button(rect=rect, label=self._t(label), value=value, primary=chosen)
+            self._button(button, mouse_pos)
         if limit is None:
             return
         for label, change, x in (("−", "down", right - 164), ("+", "up", right - 42)):
@@ -215,15 +259,23 @@ class Panels:
         elif pending.kind == "card":
             self._draw_card_prompt(pending)
         elif pending.kind == "play_again":
-            self._draw_question(state.message or "Another round?", pending, mouse_pos)
+            self._draw_question(
+                self._t(state.message or "Another round?"), pending, mouse_pos
+            )
         else:
-            self._draw_question(question_text(pending), pending, mouse_pos)
+            question = question_text(pending, self._t(pending.title))
+            self._draw_question(question, pending, mouse_pos)
 
     def _draw_card_prompt(self, pending: PendingRequest) -> None:
         amount = len(pending.legal_mask or [])
         center = (c.TABLE_CENTER_X, c.SEAT_NAME_POS[c.BOTTOM][1])
+        text: str = Phrase(pending.title)
+        if amount > 1:
+            text = Phrase(
+                "{question}: click it or press 1 to {amount}", question=text, amount=amount
+            )
         self.paint.text(
-            f"{pending.title}: click it or press 1 to {amount}" if amount > 1 else pending.title,
+            self._t(text),
             self.fonts.name,
             c.CHALK,
             center,
@@ -263,7 +315,7 @@ class Panels:
                         button_w,
                         button_h,
                     ),
-                    label=label,
+                    label=self._t(label),
                     value=value,
                     image=suit_image(value, 32) if pending.kind == "color" else None,
                     primary=value is PlayAgainDecision.PLAY_AGAIN,
@@ -275,7 +327,8 @@ class Panels:
         self, text: str, detail: str | None = None, detail_color: Color | None = None
     ) -> None:
         font = self.fonts.announcement
-        lines = self._wrap(text, font, 620)
+        lines = self._wrap(self._t(text), font, 620)
+        detail = None if detail is None else self._t(detail)
         row_height = line_height(font)
         text_widths = [text_width(line, font) for line in lines]
         detail_width = 0
@@ -312,13 +365,15 @@ class Panels:
 
         names = [player.player_name for player in result.winners]
         if not names:
-            headline = "No winner this round"
+            headline: str = Phrase("No winner this round")
         elif len(names) == 1:
-            headline = f"{names[0]} wins"
+            headline = Phrase("{player} wins", player=names[0])
         else:
-            headline = f"{', '.join(names[:-1])} and {names[-1]} win"
+            headline = Phrase(
+                "{players} and {last} win", players=", ".join(names[:-1]), last=names[-1]
+            )
         self.paint.text(
-            fit_text(headline, self.fonts.announcement, right - left),
+            fit_text(self._t(headline), self.fonts.announcement, right - left),
             self.fonts.announcement,
             c.CHALK_YELLOW,
             (left, rect.top + 54),
@@ -330,7 +385,11 @@ class Panels:
         for team in result.most_point_teams:
             members = ", ".join(player.player_name for player in team.players)
             self.paint.text(
-                f"{team.points} points", self.fonts.heading, c.CHALK, (left, y), "midleft"
+                self._t(Phrase("{points} points", points=team.points)),
+                self.fonts.heading,
+                c.CHALK,
+                (left, y),
+                "midleft",
             )
             self.paint.text(
                 fit_text(members, self.fonts.body, middle - left - 152),
@@ -344,13 +403,16 @@ class Panels:
         column_right = middle - 46
         for line in breakdown:
             label, _, value = line.partition(":")
-            self.paint.text(label.strip(), self.fonts.body, c.CHALK, (left, y), "midleft")
+            label = self._t(label.strip())
+            self.paint.text(label, self.fonts.body, c.CHALK, (left, y), "midleft")
             value = " ".join(value.split()).replace("*", "×").replace(" cents", "¢")
             self.paint.text(value, self.fonts.body, c.CHALK, (column_right, y), "midright")
             y += 30
         y += 2
         self.paint.lines(c.CHALK, [(left, y), (column_right, y)], 1.5)
-        self.paint.text("Game value", self.fonts.heading, c.CHALK, (left, y + 28), "midleft")
+        self.paint.text(
+            self._t("Game value"), self.fonts.heading, c.CHALK, (left, y + 28), "midleft"
+        )
         self.paint.text(
             f"{result.game_value}¢", self.fonts.title, c.CHALK, (column_right, y + 28), "midright"
         )
@@ -370,7 +432,7 @@ class Panels:
             )
             if money_moved:
                 self.paint.text(
-                    "won" if won else "lost",
+                    self._t("won" if won else "lost"),
                     self.fonts.body,
                     c.CHALK_GREEN if won else c.CHALK_RED,
                     (middle + 142, y),
@@ -389,7 +451,7 @@ class Panels:
             self._button(
                 Button(
                     rect=pygame.Rect(x, rect.bottom - 82, button_w, 50),
-                    label=label,
+                    label=self._t(label),
                     value=value,
                     primary=value is PlayAgainDecision.PLAY_AGAIN,
                 ),
@@ -402,12 +464,15 @@ class Panels:
     # ------------------------------------------------------------------
     def draw_menu(self, mouse_pos: tuple[int, int]) -> None:
         self.paint.veil(170)
-        rect = self._slate(360, 270, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
-        self.paint.text("Menu", self.fonts.title, c.CHALK, (rect.centerx, rect.top + 56))
+        rect = self._slate(440, 270, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
+        self.paint.text(
+            self._t("Menu"), self.fonts.title, c.CHALK, (rect.left + 40, rect.top + 56), "midleft"
+        )
+        self._language_buttons((rect.right - 40, rect.top + 35), mouse_pos)
         for index, (label, value) in enumerate((("Resume", "resume"), ("Quit", "quit"))):
             button = Button(
-                rect=pygame.Rect(rect.centerx - 110, rect.top + 104 + index * 64, 220, 50),
-                label=label,
+                rect=pygame.Rect(rect.left + 40, rect.top + 104 + index * 64, 360, 50),
+                label=self._t(label),
                 value=value,
                 primary=value == "resume",
             )
@@ -419,13 +484,17 @@ class Panels:
         for index, color in enumerate(_SUIT_ORDER):
             center = (rect.centerx + (index - 1.5) * 74, rect.top + 76)
             self.paint.image(suit_image(color, 54), center)
-        text = self.state.choice_announcement or ""
+        text = self._t(self.state.choice_announcement or "")
         self.paint.text(text, self.fonts.announcement, c.CHALK, (rect.centerx, rect.top + 156))
         self.paint.text(
-            "See you next time!", self.fonts.heading, c.CHALK_DIM, (rect.centerx, rect.top + 218)
+            self._t("See you next time!"),
+            self.fonts.heading,
+            c.CHALK_DIM,
+            (rect.centerx, rect.top + 218),
         )
 
     def draw_error(self, message: str) -> None:
+        message = self._t(message)
         width = text_width(message, self.fonts.name) + 60
         rect = self._slate(width, 70, (c.TABLE_CENTER_X, c.WINDOW_HEIGHT - 50))
         self.paint.text(message, self.fonts.name, c.CHALK_RED, rect.center)
