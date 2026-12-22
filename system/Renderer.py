@@ -102,6 +102,9 @@ class Renderer(ABC):
 
     @abstractmethod
     def render_hand(self, player: Player, cards: list[Card]) -> None:
+        """Called for every player, bots included. Implementations must not
+        reveal the cards of a bot to the human player."""
+
         pass
 
     @abstractmethod
@@ -268,6 +271,8 @@ class ConsoleRenderer(Renderer):
         pass
 
     def render_hand(self, player: Player, cards: list[Card]) -> None:
+        if player.is_bot:
+            return
         print(show_player_cards(player_name=player.player_name, player_cards=cards))
 
     def render_played_card(self, player: Player, card: Card) -> None:
