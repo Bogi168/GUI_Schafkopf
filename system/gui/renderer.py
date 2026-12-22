@@ -32,6 +32,7 @@ from system.gui.state import (
     TrickCollectAnimation,
 )
 from system.gui.table_view import TableView
+from system.settings import load_language, save_language
 from system.text import (
     prompt_ask_for_hochzeit,
     prompt_ask_for_ramsch,
@@ -107,7 +108,7 @@ class GUIRenderer(Renderer):
         self._windowed_size = (c.WINDOW_WIDTH, c.WINDOW_HEIGHT)
 
         self.lock = threading.RLock()
-        self.state = TableState()
+        self.state = TableState(language=load_language())
         self.table_view = TableView(
             screen=self.canvas, fonts=self.fonts, state=self.state, lock=self.lock
         )
@@ -637,6 +638,7 @@ class GUIRenderer(Renderer):
             if button.is_clicked(pos):
                 with self.lock:
                     self.state.language = button.value
+                save_language(button.value)
                 return
 
         # The in-game menu, when open, captures all clicks.

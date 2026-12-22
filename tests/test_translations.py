@@ -14,6 +14,7 @@ from system.gui.painter import Painter, text_width
 from system.gui.renderer import GUIRenderer
 from system.gui.state import PendingRequest, PlayedCardEntry
 from system.Renderer import ColorChoiceKind, GameResult, PlayAgainDecision, YesNoKind
+from system.settings import load_language
 from system.translations import Language, Phrase, translate
 
 # Words both languages share, apart from names, numbers and cards.
@@ -229,6 +230,7 @@ def test_every_drawn_text_is_translated(
     monkeypatch.setattr(Painter, "text", recording)
     _SCREENS[screen](renderer, players, team_two_players_1)
 
+    renderer.state.language = Language.ENGLISH
     renderer.table_view.draw((0, 0))
     english = set(drawn)
     drawn.clear()
@@ -291,17 +293,17 @@ def _click_language(renderer, language):
 def test_the_language_can_be_switched_before_the_match(renderer, players, kind):
     _setup(kind)(renderer, players, None)
     pending = renderer.state.pending
-    assert renderer.state.language is Language.ENGLISH
-
-    _click_language(renderer, Language.GERMAN)
-
     assert renderer.state.language is Language.GERMAN
-    # Nothing was answered by the click.
-    assert renderer.state.pending is pending
-    assert renderer.table_view.hit_test().menu_button.label == "Menü"
 
     _click_language(renderer, Language.ENGLISH)
+
     assert renderer.state.language is Language.ENGLISH
+    # Nothing was answered by the click.
+    assert renderer.state.pending is pending
+    assert renderer.table_view.hit_test().menu_button.label == "Menu"
+
+    _click_language(renderer, Language.GERMAN)
+    assert renderer.state.language is Language.GERMAN
 
 
 def test_language_buttons_lie_in_the_top_right_corner(renderer, players):
@@ -319,11 +321,11 @@ def test_switching_in_the_menu_keeps_it_open_and_changes_the_table(renderer, pla
     _ask(renderer, lambda: renderer.ask_yes_no(players[0], YesNoKind.SHOOT))
     renderer.state.menu_open = True
 
-    _click_language(renderer, Language.GERMAN)
+    _click_language(renderer, Language.ENGLISH)
 
     assert renderer.state.menu_open
     labels = [button.label for button in renderer.table_view.hit_test().buttons]
-    assert labels == ["Ja", "Nein"]
+    assert labels == ["Yes", "No"]
     assert renderer.state.pending is not None
 
 
@@ -331,3 +333,43 @@ def test_no_language_buttons_during_play(renderer):
     renderer.table_view.draw((0, 0))
 
     assert renderer.table_view.hit_test().language_buttons == []
+
+
+# ---------------------------------------------------------------------------
+# remembering the choice
+# ---------------------------------------------------------------------------
+
+
+def test_the_chosen_language_survives_a_restart(renderer, players):
+    _setup("player_name")(renderer, players, None)
+
+    _click_language(renderer, Language.ENGLISH)
+    assert GUIRenderer().state.language is Language.ENGLISH
+
+    _click_language(renderer, Language.GERMAN)
+    assert GUIRenderer().state.language is Language.GERMAN
+
+
+def test_german_is_the_default(settings_file):
+    assert not settings_file.exists()
+    assert load_language() is Language.GERMAN
+
+
+@pytest.mark.parametrize(
+    "content", ["", "no json", "[]", "null", "{}", '{"language": "KLINGON"}', "\xff"]
+)
+def test_a_damaged_settings_file_leads_to_the_default(settings_file, content):
+    settings_file.parent.mkdir()
+    settings_file.write_text(content, encoding="latin-1")
+
+    assert load_language() is Language.GERMAN
+
+
+def test_a_choice_that_cannot_be_saved_still_counts(renderer, players, settings_file):
+    # A file where the folder should be.
+    settings_file.parent.write_text("")
+    _setup("player_name")(renderer, players, None)
+
+    _click_language(renderer, Language.ENGLISH)
+
+    assert renderer.state.language is Language.ENGLISH

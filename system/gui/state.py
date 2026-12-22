@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from system.translations import Language, translate
+from system.translations import DEFAULT_LANGUAGE, Language, translate
 
 if TYPE_CHECKING:
     from card_classes.Cards import Card, Color
@@ -83,7 +83,7 @@ class TableState:
 
     Texts are stored in English; `translate` is for drawing them."""
 
-    language: Language = Language.ENGLISH
+    language: Language = DEFAULT_LANGUAGE
 
     seat_names: list[str] = field(default_factory=lambda: ["", "", "", ""])
     seat_players: list[Player | None] = field(default_factory=lambda: [None, None, None, None])

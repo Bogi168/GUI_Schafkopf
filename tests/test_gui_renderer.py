@@ -26,6 +26,7 @@ from system.gui.state import (
 )
 from system.gui.widgets import wrap_text
 from system.Renderer import ColorChoiceKind, GameResult, PlayAgainDecision, YesNoKind
+from system.translations import Language
 from system.text import (
     no_game_phrase,
     prompt_ask_for_hochzeit,
@@ -122,6 +123,7 @@ def test_render_game_mode_none_resets_previous_round(renderer, eichel_sau):
 
 
 def test_slate_names_the_hochzeit_partner(renderer, player_1, player_2, monkeypatch):
+    renderer.state.language = Language.ENGLISH
     renderer.state.seat_names = ["Anna", "Bot 1", "Bot 2", "Bot 3"]
     texts = []
     draw_text = renderer.table_view.paint.text

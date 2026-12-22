@@ -3,6 +3,16 @@ from card_classes.Cards import Card, Color, Type
 from unittest.mock import MagicMock
 from player_classes.Player import Player
 from player_classes.Team import Team
+from system import settings
+
+
+@pytest.fixture(autouse=True)
+def settings_file(tmp_path, monkeypatch):
+    """Keeps the tests away from the settings of whoever runs them."""
+
+    path = tmp_path / "schafkopf" / "settings.json"
+    monkeypatch.setattr(settings, "SETTINGS_FILE", path)
+    return path
 
 
 @pytest.fixture

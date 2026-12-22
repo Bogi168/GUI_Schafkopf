@@ -25,8 +25,9 @@ Before every match you can cross out games that shouldn't be played, neither by
 the bots nor by you (GUI only). Every kind of Geier and Colored Wenz starts
 crossed out; click a game to bring it in.
 
-The GUI speaks English and German. Switch between them with the buttons in the
-top right corner of the start pages or in the menu.
+The GUI speaks German (default) and English. Switch between them with the buttons
+in the top right corner of the start pages or in the menu. The choice is kept in
+`~/.schafkopf/settings.json`.
 
 Doubling (Legen), shooting (Schießen/Zurückschießen), Schneider, Schwarz and
 Laufende are all part of the scoring, and every player's money balance is

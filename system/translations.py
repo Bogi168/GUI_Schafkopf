@@ -19,6 +19,9 @@ class Language(Enum):
     GERMAN = "Deutsch"
 
 
+DEFAULT_LANGUAGE = Language.GERMAN
+
+
 class Phrase(str):
     """An English text made from a template, e.g. ``"{player} passes."``.
 
