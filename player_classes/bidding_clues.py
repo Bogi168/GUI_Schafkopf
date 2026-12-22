@@ -81,6 +81,8 @@ def solo_clue(rules: CardRules) -> Clue:
 
 
 def wenz_clue(rules: CardRules) -> Clue:
+    """Also right for a Geier, whose trumps are in its ``rules``."""
+
     def likelihood(hand: list[int]) -> float:
         good_cards = sum(
             rules.suit[card] == TRUMP_SUIT or rules.points[card] == _SAU_POINTS

@@ -31,7 +31,7 @@ _SAU_STRENGTH = 1.5
 # matters. The best response settles here.
 DOUBLE_GAME_VALUE_THRESHOLD = 5.0
 
-# Wenz/WenzTout: there are only 4 Unter trumps in total.
+# Wenz/Geier and their Touts: only the 4 Unter (or Ober) are trumps.
 _WENZ_TRUMP_COUNT = 4
 
 # Sauspiel/Hochzeit/Solo (non-Tout) shooting. Shooting doubles the stake and
@@ -244,7 +244,7 @@ def wants_to_shoot(
     - In a Tout, the game chooser must win every trick, so a bot that can
       force at least one trick win on its own (see _can_guarantee_a_trick)
       guarantees the chooser loses and should always shoot.
-    - In Wenz, a strict majority of the 4 Unter (3 or more) means no other
+    - In Wenz and Geier, a strict majority of the 4 trumps (3 or more) means no other
       player - including the chooser - can hold more, which is
       "incredibly good" on its own.
     - In Sauspiel/Hochzeit/Solo, a strict trump majority is far too rare to
@@ -261,7 +261,7 @@ def wants_to_shoot(
     if is_tout:
         return _can_guarantee_a_trick(player_cards, trumps)
 
-    # Only Wenz/WenzTout build a trumps list this short (see Game.__init__);
+    # Only Wenz, Geier and their Touts build a trumps list this short (see Game.__init__);
     # every other mode has 14 trumps.
     if len(trumps) <= _WENZ_TRUMP_COUNT:
         trump_count = sum(1 for card in player_cards if card in trumps)

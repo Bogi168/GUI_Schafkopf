@@ -6,6 +6,7 @@ from player_classes.bidding_clues import STRENGTHS
 from player_classes.bot_strategy import DOUBLE_GAME_VALUE_THRESHOLD
 from player_classes.game_evaluation import (
     Stakes,
+    estimate_geier,
     estimate_hochzeit_partnership,
     estimate_ramsch,
     estimate_sauspiel,
@@ -34,6 +35,13 @@ def test_a_wenz_counts_from_two_runners():
     wenz = estimate_wenz(_UNBEATABLE_WENZ, 0, _STAKES)
 
     assert wenz.value == 3 * (30 + 40 + 20)
+
+
+def test_a_geier_is_a_wenz_with_ober():
+    geier = estimate_geier(_cards("EO GO HO SO EA EX EK EU"), 0, _STAKES)
+
+    assert geier == estimate_wenz(_UNBEATABLE_WENZ, 0, _STAKES)
+    assert estimate_geier(_UNBEATABLE_WENZ, 0, _STAKES).value < geier.value
 
 
 def test_values_follow_the_stakes():

@@ -382,6 +382,8 @@ def test_games_are_crossed_out_and_brought_back(renderer):
     buttons = renderer.table_view.hit_test().buttons
     assert [b.value for b in buttons if b.crossed_out] == [Wenz]
     assert all(b.rect.bottom < c.WINDOW_HEIGHT for b in buttons)
+    for index, button in enumerate(buttons):
+        assert button.rect.collidelist([b.rect for b in buttons[index + 1 :]]) == -1
 
     _click_setting(renderer, Wenz)
     _click_setting(renderer, Sauspiel)

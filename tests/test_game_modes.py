@@ -6,6 +6,8 @@ from schafkopf_classes.Schafkopf import Schafkopf
 from system.custom_exceptions import GameNotPlayableError
 
 from game_classes.game_modes.Sauspiel import Sauspiel
+from game_classes.game_modes.Geier import Geier
+from game_classes.game_modes.GeierTout import GeierTout
 from game_classes.game_modes.Wenz import Wenz
 from game_classes.game_modes.WenzTout import WenzTout
 from game_classes.game_modes.Solo import Solo
@@ -80,6 +82,18 @@ def test_wenz_tout_gather_kwargs_same_shape_as_wenz(schafkopf, player_1):
     assert wenz_tout_kwargs["game_chooser"] is player_1
     assert wenz_tout_kwargs["base_price"] == schafkopf.base_price
     assert wenz_tout_kwargs["alone_price"] == schafkopf.alone_price
+
+
+@pytest.mark.parametrize("mode", [Geier, GeierTout])
+def test_geier_is_a_wenz_with_ober_as_trumps(mode, schafkopf, player_1, geier_trumps):
+    kwargs = mode.gather_kwargs(chooser=player_1, schafkopf=schafkopf)
+    game = mode(**kwargs)
+
+    assert set(kwargs) == set(
+        Wenz.gather_kwargs(chooser=player_1, schafkopf=schafkopf)
+    )
+    assert game.trumps == geier_trumps
+    assert game.is_tout is (mode is GeierTout)
 
 
 def test_solo_gather_kwargs(schafkopf, player_1, monkeypatch):

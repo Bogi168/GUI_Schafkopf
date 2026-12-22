@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
 
 class ToutGameMixin(Game):
-    """Shared behaviour for Tout games (WenzTout, SoloTout).
+    """Shared behaviour for Tout games (GeierTout, WenzTout, SoloTout).
 
     The game chooser must win every trick to win at all, so play stops as
     soon as someone else wins a round (see Game.play_rounds), there's no

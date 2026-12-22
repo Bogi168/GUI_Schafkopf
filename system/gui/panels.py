@@ -107,8 +107,8 @@ class Panels:
         )
 
     def _draw_games(self, mouse_pos: tuple[int, int]) -> None:
-        button_w, button_h, gap, columns = 136, 46, 12, 4
-        rect = self._slate(700, 320, (_SCREEN_CENTER_X, 600))
+        button_w, button_h, gap, columns = 136, 46, 12, 5
+        rect = self._slate(780, 320, (_SCREEN_CENTER_X, 600))
         self.paint.text(
             "What may be played?",
             self.fonts.heading,

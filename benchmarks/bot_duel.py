@@ -15,6 +15,10 @@ all runs. ``--part bidding`` upgrades everything but the card play: which
 game is chosen, doubling and shooting. Results are listed by the game and
 role the baseline bot had; use ``--unit`` to leave out doubles, which make
 rare expensive hands drown out everything else.
+
+Games that are barred by default (Geier) are only allowed with ``--mode``.
+Bots know games by their rank, so revisions from before a change of the ranks
+don't work as baseline.
 """
 
 from __future__ import annotations
@@ -180,16 +184,24 @@ def _role(bot: Bot, game: Game) -> str:
 
 
 def play_deal(
-    seed: int, brains: list[Brain], only_mode: str | None = None
+    seed: int,
+    brains: list[Brain],
+    only_mode: str | None = None,
+    extra_game: str | None = None,
 ) -> PlayedDeal | None:
     """Plays the deal belonging to ``seed`` with one brain per seat.
     Returns None if nobody played or it became another mode than
-    ``only_mode``."""
+    ``only_mode``. ``extra_game`` may be played even if it is barred by
+    default."""
 
     random.seed(seed)
     renderer: Any = _SilentRenderer()
     schafkopf = Schafkopf(
         renderer=renderer, base_price=10, call_price=20, alone_price=30
+    )
+    validator = schafkopf.game_decision_validator
+    validator.barred_games = frozenset(
+        game for game in validator.barred_games if game.name != extra_game
     )
     bots: list[Any] = []
     for seat, brain in enumerate(brains):
@@ -242,14 +254,14 @@ def duel(
 
     results: list[Gain] = []
     for seed in seeds:
-        reference = play_deal(seed, [baseline] * 4, only_mode)
+        reference = play_deal(seed, [baseline] * 4, only_mode, only_mode)
         if reference is None and only_mode is not None:
             continue
         by_role: dict[str, list[float]] = defaultdict(list)
         for seat in range(4):
             brains = [baseline] * 4
             brains[seat] = candidate
-            played = play_deal(seed, brains)
+            played = play_deal(seed, brains, extra_game=only_mode)
             role = reference.roles[seat] if reference else "everyone"
             by_role[role].append(result(played, seat) - result(reference, seat))
         results.append(

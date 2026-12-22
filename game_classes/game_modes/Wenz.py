@@ -1,11 +1,17 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
-from card_classes.CardPowerCalculator import WenzCardPowerCalculator
+from card_classes.CardPowerCalculator import (
+    CardPowerCalculator,
+    WenzCardPowerCalculator,
+)
 from game_classes.Game import Game
 from card_classes.Cards import Type
 from game_classes.RunnersCalculator import WenzRunnersCalculator
-from input_validators.CardDecisionValidator import WenzCardDecisionValidator
+from input_validators.CardDecisionValidator import (
+    CardDecisionValidator,
+    WenzCardDecisionValidator,
+)
 from money_handling.GameValueCalculator import WenzGameValueCalculator
 from game_classes.TeamBuilder import WenzTeamBuilder
 from game_classes.game_modes.GameRegistry import GameRegistry
@@ -33,8 +39,15 @@ class Wenz(Game):
     """
 
     name = "Wenz"
-    rank = 4
+    rank = 5
     is_choosable = True
+
+    # What sets a Geier apart from a Wenz.
+    trump_type: Type = Type.UNTER
+    card_power_calculator_class: type[CardPowerCalculator] = WenzCardPowerCalculator
+    card_decision_validator_class: type[CardDecisionValidator] = (
+        WenzCardDecisionValidator
+    )
 
     def __init__(
         self,
@@ -68,12 +81,12 @@ class Wenz(Game):
             renderer=renderer,
             team_builder=WenzTeamBuilder(players=players, game_chooser=game_chooser),
             runners_calculator=WenzRunnersCalculator,
-            card_power_calculator=WenzCardPowerCalculator(),
+            card_power_calculator=self.card_power_calculator_class(),
             players=players,
-            trump_types=[Type.UNTER],
+            trump_types=[self.trump_type],
             trump_color=None,
             amount_game_value_doubles=amount_game_value_doubles,
-            card_decision_validator=WenzCardDecisionValidator(),
+            card_decision_validator=self.card_decision_validator_class(),
         )
         self.game_chooser: Player = game_chooser
         self.alone_price: int = alone_price

@@ -10,7 +10,7 @@ from money_handling.WinnersSelector import WenzToutWinnersSelector
 @GameRegistry.register_game
 class WenzTout(ToutGameMixin, Wenz):
     name = "Wenz Tout"
-    rank = 6
+    rank = 8
     is_choosable = True
     is_tout = True
 

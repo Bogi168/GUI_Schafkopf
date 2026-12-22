@@ -15,12 +15,14 @@ hand through - without ever looking at anybody's cards.
 | Sauspiel | The classic partner game: the chooser calls a Sau, its owner is the secret teammate. Sau-Zwang and Davonlaufen are enforced. |
 | Hochzeit | A player with exactly one trump offers it; chooser and partner swap a card. |
 | Wenz | Only the four Unter are trump, the chooser plays alone. |
+| Geier | Like a Wenz, but with the four Ober as trumps. Off by default. |
 | Solo | Ober, Unter and a chosen color are trump, the chooser plays alone. |
-| Wenz Tout / Solo Tout | The chooser must win every single trick; doubled value. |
+| Wenz Tout / Geier Tout / Solo Tout | The chooser must win every single trick; doubled value. |
 | Ramsch | Nobody wanted to play: most points loses, Durchmarsch wins. Its price can be capped before the match. |
 
 Before every match you can cross out games that shouldn't be played, neither by
-the bots nor by you (GUI only).
+the bots nor by you (GUI only). Geier and Geier Tout start crossed out; click them
+to bring them in.
 
 Doubling (Legen), shooting (Schießen/Zurückschießen), Schneider, Schwarz and
 Laufende are all part of the scoring, and every player's money balance is

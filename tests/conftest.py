@@ -276,6 +276,11 @@ def wenz_trumps(eichel_unter, gruen_unter, herz_unter, schellen_unter):
     return [eichel_unter, gruen_unter, herz_unter, schellen_unter]
 
 
+@pytest.fixture
+def geier_trumps(eichel_ober, gruen_ober, herz_ober, schellen_ober):
+    return [eichel_ober, gruen_ober, herz_ober, schellen_ober]
+
+
 class DummyPlayer(Player):
     def __init__(self, player_name: str):
         super().__init__(

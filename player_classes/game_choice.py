@@ -16,6 +16,7 @@ from player_classes.bot_strategy import best_hochzeit_swap_card, best_sau_color
 from player_classes.game_evaluation import (
     GameEstimate,
     Stakes,
+    estimate_geier,
     estimate_hochzeit_partnership,
     estimate_ramsch,
     estimate_sauspiel,
@@ -31,10 +32,12 @@ if TYPE_CHECKING:
 _RAMSCH_RANK = 1
 _SAUSPIEL_RANK = 2
 _HOCHZEIT_RANK = 3
-_WENZ_RANK = 4
-_SOLO_RANK = 5
-_WENZ_TOUT_RANK = 6
-_SOLO_TOUT_RANK = 7
+_GEIER_RANK = 4
+_WENZ_RANK = 5
+_SOLO_RANK = 6
+_GEIER_TOUT_RANK = 7
+_WENZ_TOUT_RANK = 8
+_SOLO_TOUT_RANK = 9
 
 # All values below are cents at the default prices and grow with the stakes.
 
@@ -134,6 +137,12 @@ class HandValue:
         )
 
     @cached_property
+    def geier(self) -> GameEstimate:
+        return estimate_geier(
+            self.player_cards, self._position, self._stakes, self._doublers
+        )
+
+    @cached_property
     def hochzeit_partnership(self) -> float | None:
         def swap_card(cards: list[Card]) -> Card:
             legal = [
@@ -168,6 +177,11 @@ class HandValue:
             _SOLO_RANK: self.solo.value - alone_overestimate,
             _WENZ_RANK: self.wenz.value - alone_overestimate,
         }
+        # Most tables don't play it, which saves the time to think about it.
+        if self.may_play(_GEIER_RANK) or self.may_play(_GEIER_TOUT_RANK):
+            values[_GEIER_RANK] = self.geier.value - alone_overestimate
+            if self.geier.tout_value is not None:
+                values[_GEIER_TOUT_RANK] = self.geier.tout_value - alone_overestimate
         if self.solo.tout_value is not None:
             values[_SOLO_TOUT_RANK] = self.solo.tout_value - alone_overestimate
         if self.wenz.tout_value is not None:

@@ -5,12 +5,14 @@ import random
 import pytest
 
 from card_classes.CardPowerCalculator import (
+    GeierCardPowerCalculator,
     SauspielCardPowerCalculator,
     SoloCardPowerCalculator,
     WenzCardPowerCalculator,
 )
 from card_classes.Cards import Color, Type
 from input_validators.CardDecisionValidator import (
+    GeierCardDecisionValidator,
     SauspielCardDecisionValidator,
     SoloCardDecisionValidator,
     WenzCardDecisionValidator,
@@ -48,6 +50,9 @@ def _game(mode):
         calculator = SoloCardPowerCalculator(trump_color=Color.SCHELLEN)
         validator = SoloCardDecisionValidator()
         return _trumps(ober_unter, Color.SCHELLEN), calculator, validator, None
+    if mode == "Geier":
+        calculator = GeierCardPowerCalculator()
+        return _trumps((Type.OBER,)), calculator, GeierCardDecisionValidator(), None
     return (
         _trumps((Type.UNTER,)),
         WenzCardPowerCalculator(),
@@ -56,7 +61,7 @@ def _game(mode):
     )
 
 
-@pytest.mark.parametrize("mode", ["Sauspiel", "Solo", "Wenz"])
+@pytest.mark.parametrize("mode", ["Sauspiel", "Solo", "Wenz", "Geier"])
 @pytest.mark.parametrize("seed", range(25))
 def test_moves_and_trick_winners_match_the_real_rules(mode, seed):
     rng = random.Random(seed)

@@ -3,6 +3,7 @@ import pytest
 from input_validators.CardDecisionValidator import (
     RegularTrumpTypeCardDecisionValidator,
     SauspielCardDecisionValidator,
+    GeierCardDecisionValidator,
     WenzCardDecisionValidator,
     HochzeitCardDecisionValidator,
 )
@@ -736,3 +737,18 @@ def test_call_sau_cannot_be_played_on_trump_lead_of_call_color(
         player_cards=player_cards,
         trumps=sauspiel_trumps,
     )
+
+
+def test_geier_unter_follow_their_color_and_ober_do_not(
+    geier_trumps, eichel_koenig, eichel_unter, eichel_ober, gruen_ober, herz_seven
+):
+    validator = GeierCardDecisionValidator()
+
+    def legal(lead, hand):
+        return [c for c in hand if validator.is_move_legal(c, lead, hand, geier_trumps)]
+
+    hand = [eichel_unter, eichel_ober, herz_seven]
+    assert legal(eichel_koenig, hand) == [eichel_unter]
+    assert legal(gruen_ober, hand) == [eichel_ober]
+    hand = [eichel_ober, herz_seven]
+    assert legal(eichel_koenig, hand) == hand

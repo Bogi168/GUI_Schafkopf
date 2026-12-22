@@ -34,7 +34,7 @@ class Solo(Game):
     """
 
     name = "Solo"
-    rank = 5
+    rank = 6
     is_choosable = True
 
     def __init__(

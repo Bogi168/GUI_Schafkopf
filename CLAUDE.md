@@ -64,14 +64,16 @@ Each game mode lives in `game_classes/game_modes/` and is a subclass of `Game` (
 
 Instantiation uses a two-step factory: `Schafkopf.get_game` calls `game_mode.gather_kwargs(chooser, schafkopf)`, which collects all constructor arguments (including interactive player input for things like sau color or trump color), then constructs the game. Each mode's `gather_kwargs` calls `super().gather_kwargs` and then extends the dict.
 
+`Geier` is a `Wenz` subclass that only swaps the trump type (Ober), power calculator and validator. Modes with `is_barred_by_default` (Geier, Geier Tout) start crossed out in `Schafkopf.__init__`; the console has no menu to bring them back. Bots know modes by rank (`game_choice.py` mirrors the ranks), so changing ranks makes older revisions useless as benchmark baseline.
+
 ### Per-game customisation via composition
 
 Rather than putting game-specific logic in `Game`, each concrete game composes the right collaborators in its `__init__`:
 
 | Collaborator | Purpose | Example subclasses |
 |---|---|---|
-| `CardPowerCalculator` | Card ordering and round winner | `SauspielCardPowerCalculator`, `WenzCardPowerCalculator`, `SoloCardPowerCalculator` |
-| `CardDecisionValidator` | Legal-move enforcement | `SauspielCardDecisionValidator` (enforces callsau rules), `WenzCardDecisionValidator` |
+| `CardPowerCalculator` | Card ordering and round winner | `SauspielCardPowerCalculator`, `WenzCardPowerCalculator`, `GeierCardPowerCalculator`, `SoloCardPowerCalculator` |
+| `CardDecisionValidator` | Legal-move enforcement | `SauspielCardDecisionValidator` (enforces callsau rules), `WenzCardDecisionValidator`, `GeierCardDecisionValidator` |
 | `TeamBuilder` | Team formation | `SauspielTeamBuilder` (finds callsau owner), `AloneTeamBuilder` and subclasses |
 | `RunnersCalculator` | Laufende count | `WenzRunnersCalculator` (minimum 2), `RamschRunnersCalculator` (minimum 0) |
 | `GameValueCalculator` | Scoring formula | `SauspielGameValueCalculator`, `ToutGameValueCalculator` (doubles, no schneider/black) |

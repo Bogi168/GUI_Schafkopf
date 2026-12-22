@@ -16,6 +16,7 @@ from functools import cache
 from card_classes.Cards import Card, Color, Type
 from card_classes.CardPowerCalculator import (
     CardPowerCalculator,
+    GeierCardPowerCalculator,
     HochzeitCardPowerCalculator,
     RamschCardPowerCalculator,
     SauspielCardPowerCalculator,
@@ -311,6 +312,22 @@ def estimate_wenz(
 ) -> GameEstimate:
     return _estimate_alone_game(
         _rules(WenzCardPowerCalculator, (Type.UNTER,), None),
+        position,
+        _imagine_deals(player_cards, position, doublers),
+        stakes,
+        None,
+        _MIN_WENZ_RUNNERS,
+    )
+
+
+def estimate_geier(
+    player_cards: list[Card],
+    position: int,
+    stakes: Stakes,
+    doublers: tuple[int, ...] | None = None,
+) -> GameEstimate:
+    return _estimate_alone_game(
+        _rules(GeierCardPowerCalculator, (Type.OBER,), None),
         position,
         _imagine_deals(player_cards, position, doublers),
         stakes,

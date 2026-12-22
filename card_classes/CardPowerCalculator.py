@@ -147,6 +147,20 @@ class WenzCardPowerCalculator(CardPowerCalculator):
         return power
 
 
+class GeierCardPowerCalculator(CardPowerCalculator):
+    def __init__(self) -> None:
+        super().__init__()
+        self.trump_types: list[Type] = [Type.OBER]
+
+    def get_card_power(self, card: Card) -> int:
+        power = super().get_card_power(card=card)
+
+        if card.card_type == Type.UNTER:
+            power -= 5  # Unters are regular color cards in Geier -> stronger than 9 but weaker than König
+
+        return power
+
+
 class SoloCardPowerCalculator(CardPowerCalculator):
     def __init__(self, trump_color: Color) -> None:
         super().__init__()

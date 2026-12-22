@@ -2,6 +2,7 @@ from card_classes.Cards import Card, Color, Type
 from card_classes.CardPowerCalculator import (
     CardPowerCalculator,
     SauspielCardPowerCalculator,
+    GeierCardPowerCalculator,
     WenzCardPowerCalculator,
     SoloCardPowerCalculator,
     RamschCardPowerCalculator,
@@ -210,6 +211,29 @@ def test_played_trump(
         )
         == schellen_unter
     )
+
+
+# special rules for Geier
+def test_geier_ranks_unter_between_nine_and_koenig(
+    geier_trumps, eichel_nine, eichel_unter, eichel_koenig, gruen_unter
+):
+    strongest = GeierCardPowerCalculator().get_strongest_played_card
+
+    assert strongest([eichel_nine, eichel_unter, gruen_unter], geier_trumps) == (
+        eichel_unter
+    )
+    assert strongest([eichel_unter, eichel_koenig], geier_trumps) == eichel_koenig
+
+
+def test_geier_ober_beat_everything_in_order_of_their_color(
+    geier_trumps, eichel_sau, eichel_unter, schellen_ober, eichel_ober
+):
+    strongest = GeierCardPowerCalculator().get_strongest_played_card
+
+    assert strongest([eichel_sau, eichel_unter, schellen_ober], geier_trumps) == (
+        schellen_ober
+    )
+    assert strongest([schellen_ober, eichel_ober], geier_trumps) == eichel_ober
 
 
 # get_stronger_card

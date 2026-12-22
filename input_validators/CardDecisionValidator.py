@@ -275,3 +275,8 @@ class SoloCardDecisionValidator(RegularTrumpTypeCardDecisionValidator):
 class WenzCardDecisionValidator(CardDecisionValidator):
     def __init__(self) -> None:
         super().__init__(trump_types=[Type.UNTER])
+
+
+class GeierCardDecisionValidator(CardDecisionValidator):
+    def __init__(self) -> None:
+        super().__init__(trump_types=[Type.OBER])

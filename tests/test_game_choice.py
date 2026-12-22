@@ -7,6 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from card_classes.Cards import Card, Color, Type
+from game_classes.game_modes.Geier import Geier
+from game_classes.game_modes.GeierTout import GeierTout
 from game_classes.game_modes.Hochzeit import Hochzeit
 from game_classes.game_modes.Ramsch import Ramsch
 from game_classes.game_modes.Sauspiel import Sauspiel
@@ -25,7 +27,9 @@ from player_classes.game_choice import (
 from player_classes.game_evaluation import GameEstimate, Stakes
 from player_classes.Player import Bot
 
-_ALL_MODES = [Sauspiel, Hochzeit, Wenz, Solo, WenzTout, SoloTout]
+_ALL_MODES = [
+    Sauspiel, Hochzeit, Geier, Wenz, Solo, GeierTout, WenzTout, SoloTout
+]  # fmt: skip
 
 
 def _cards(text):
@@ -44,6 +48,7 @@ _ONE_TRUMP = _cards("H7 E7 E8 E9 G7 G8 S7 S8")
 _ONE_TRUMP_SOLO = _cards("EO EA EX EK E9 E8 E7 GA")
 _STRONG_SOLO = _cards("EO GO HO EU HA HX HK EA")
 _STRONG_WENZ = _cards("EU GU HU EA EX GA GX HA")
+_STRONG_GEIER = _cards("EO GO HO EA EX GA GX HA")
 _SAUSPIEL = _cards("EO HO GU HA HK H7 E7 GA")
 
 
@@ -54,12 +59,19 @@ def _hand(cards, position=0, doublers=(), barred=()):
 
 
 def _valued(
-    position=0, sauspiel=-100.0, solo=-100.0, wenz=-100.0, ramsch=0.0, barred=()
+    position=0,
+    sauspiel=-100.0,
+    solo=-100.0,
+    wenz=-100.0,
+    geier=-100.0,
+    ramsch=0.0,
+    barred=(),
 ):
     hand = _hand(_WORTHLESS, position, barred=barred)
     hand.sauspiel = GameEstimate(sauspiel, Color.EICHEL)
     hand.solo = GameEstimate(solo, Color.HERZ, tout_value=-400.0)
     hand.wenz = GameEstimate(wenz, None, tout_value=-400.0)
+    hand.geier = GameEstimate(geier, None, tout_value=-400.0)
     hand.ramsch = ramsch
     return hand
 
@@ -108,6 +120,7 @@ def test_the_most_valuable_game_is_chosen():
     assert choose_game_mode(_valued(sauspiel=30, solo=10), options, False) is Sauspiel
     assert choose_game_mode(_valued(sauspiel=30, solo=90), options, False) is Solo
     assert choose_game_mode(_valued(wenz=80, solo=60), options, False) is Wenz
+    assert choose_game_mode(_valued(geier=80, wenz=60), options, False) is Geier
 
 
 def test_a_tout_is_announced_when_it_is_worth_more():
@@ -150,13 +163,18 @@ def test_no_or_two_trumps_do_not_offer_a_hochzeit():
 
 @pytest.mark.parametrize(
     "cards, mode",
-    [(_STRONG_SOLO, Solo), (_STRONG_WENZ, Wenz), (_SAUSPIEL, Sauspiel)],
+    [
+        (_STRONG_SOLO, Solo),
+        (_STRONG_WENZ, Wenz),
+        (_STRONG_GEIER, Geier),
+        (_SAUSPIEL, Sauspiel),
+    ],
 )
 def test_real_hands_get_the_game_they_are_made_for(cards, mode):
     hand = _hand(cards)
 
     assert wants_to_play(hand, players_who_want_to_play_count=0)
-    chosen = choose_game_mode(hand, _options(Sauspiel, Wenz, Solo), False)
+    chosen = choose_game_mode(hand, _options(Sauspiel, Geier, Wenz, Solo), False)
     assert chosen is mode
 
 
@@ -213,6 +231,7 @@ def test_ramsch_is_accepted_by_value():
 def test_barred_games_give_no_reason_to_play():
     assert not wants_to_play(_valued(sauspiel=90, barred=[Sauspiel]), 0)
     assert not wants_to_play(_valued(wenz=90, barred=[Wenz]), 1)
+    assert not wants_to_play(_valued(geier=90, barred=[Geier]), 1)
     # The next best game is still there.
     assert wants_to_play(_valued(sauspiel=90, solo=80, barred=[Sauspiel]), 0)
 
@@ -288,3 +307,16 @@ def test_bot_never_chooses_a_barred_game():
     bot.game_decision_validator.barred_games = frozenset({Solo, SoloTout})
     assert bot.choose_game_mode(prev_game_mode=None) not in (Solo, SoloTout)
     assert bot.choose_game_mode(prev_game_mode=Wenz, quitting_possible=True) is None
+
+
+def test_bots_know_the_games_by_their_real_ranks():
+    ranks = set(_hand(_SAUSPIEL).by_rank)
+
+    assert ranks == {mode.rank for mode in _ALL_MODES if mode is not Hochzeit}
+
+
+def test_no_time_is_spent_on_a_barred_geier():
+    hand = _hand(_STRONG_GEIER, barred=[Geier, GeierTout])
+
+    assert not {Geier.rank, GeierTout.rank} & set(hand.by_rank)
+    assert "geier" not in vars(hand)

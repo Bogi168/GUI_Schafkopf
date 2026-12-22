@@ -1,6 +1,7 @@
 import pytest
 
 from card_classes.CardPowerCalculator import (
+    GeierCardPowerCalculator,
     SoloCardPowerCalculator,
     WenzCardPowerCalculator,
 )
@@ -46,12 +47,14 @@ def test_alone_games_are_played_with_fitting_hands():
     ober_unter = (Type.OBER, Type.UNTER)
     solo = clues.solo_clue(_rules(SoloCardPowerCalculator, ober_unter, Color.HERZ))
     wenz = clues.wenz_clue(_rules(WenzCardPowerCalculator, (Type.UNTER,), None))
+    geier = clues.wenz_clue(_rules(GeierCardPowerCalculator, (Type.OBER,), None))
 
     assert solo(_STRONG) == 1 > solo(_WEAK) > 0
     assert wenz(_ids("EU GU EA GA H7 S7 S8 S9")) == 1 > wenz(_WEAK) > 0
+    assert geier(_ids("EO GO EA GA H7 S7 S8 S9")) == 1 > geier(_WEAK) > 0
 
 
-@pytest.mark.parametrize("mode", ["Sauspiel", "Wenz", "Solo"])
+@pytest.mark.parametrize("mode", ["Sauspiel", "Wenz", "Geier", "Solo"])
 def test_imagined_choosers_look_like_choosers(mode, monkeypatch):
     """Picking by likelihood brings the imagined hands closer to the bidding."""
 

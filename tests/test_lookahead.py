@@ -12,7 +12,7 @@ from player_classes.hand_simulation import FULL_DECK, HandState, card_id
 from player_classes.lookahead import PublicView, think_ahead
 from tests.test_game_choice import _cards
 
-_MODES = ["Sauspiel", "Hochzeit", "Solo", "Wenz", "Ramsch"]
+_MODES = ["Sauspiel", "Hochzeit", "Solo", "Wenz", "Geier", "Ramsch"]
 
 
 def _first_legal(player, legal_cards, context):
@@ -26,7 +26,8 @@ def _deals(mode, amount):
     seeds = (
         seed
         for seed in range(5000)
-        if play_deal(seed, [Brain(_first_legal)] * 4, only_mode=mode) is not None
+        if play_deal(seed, [Brain(_first_legal)] * 4, only_mode=mode, extra_game=mode)
+        is not None
     )
     return [next(seeds) for _ in range(amount)]
 
@@ -63,7 +64,7 @@ def test_swapping_hidden_cards_never_changes_a_decision(mode):
         return decision
 
     for seed in _deals(mode, 3):
-        assert play_deal(seed, [Brain(strategy)] * 4).mode == mode
+        assert play_deal(seed, [Brain(strategy)] * 4, extra_game=mode).mode == mode
 
 
 @pytest.mark.parametrize("mode", _MODES)
@@ -97,7 +98,7 @@ def test_imagined_hands_fit_what_is_known_and_allow_the_truth(mode):
         return random.choice(legal_cards)
 
     for seed in _deals(mode, 8):
-        play_deal(seed, [Brain(strategy)] * 4)
+        play_deal(seed, [Brain(strategy)] * 4, extra_game=mode)
 
 
 def _first_decision(mode, position=0):
@@ -109,7 +110,7 @@ def _first_decision(mode, position=0):
         decisions.append((player, list(player.player_cards), legal_cards, context))
         return legal_cards[0]
 
-    play_deal(_deals(mode, 1)[0], [Brain(strategy)] * 4)
+    play_deal(_deals(mode, 1)[0], [Brain(strategy)] * 4, extra_game=mode)
     player, hand, legal_cards, context = decisions[position]
     player.player_cards = hand
     return player, legal_cards, context

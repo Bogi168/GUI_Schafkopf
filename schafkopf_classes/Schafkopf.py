@@ -12,10 +12,12 @@ from game_classes.Game import Game
 # GameRegistry - without them the mode could not be chosen.
 from game_classes.game_modes.Hochzeit import Hochzeit  # noqa: F401
 from game_classes.game_modes.Sauspiel import Sauspiel
+from game_classes.game_modes.Geier import Geier  # noqa: F401
 from game_classes.game_modes.Wenz import Wenz  # noqa: F401
 from game_classes.game_modes.Solo import Solo  # noqa: F401
 from game_classes.game_modes.Ramsch import Ramsch
 from game_classes.game_modes.SoloTout import SoloTout
+from game_classes.game_modes.GeierTout import GeierTout  # noqa: F401
 from game_classes.game_modes.WenzTout import WenzTout  # noqa: F401
 from input_validators.GameDecisionValidator import GameDecisionValidator
 from card_classes.CardPowerCalculator import SauspielCardPowerCalculator
@@ -63,6 +65,9 @@ class Schafkopf:
         }
         self.game_decision_validator: GameDecisionValidator = GameDecisionValidator(
             choosable_game_rank_mapping=self.choosable_game_rank_mapping,
+        )
+        self.game_decision_validator.barred_games = frozenset(
+            game for game in GameRegistry.all_games() if game.is_barred_by_default
         )
 
     def _create_players(self) -> list[Player]:

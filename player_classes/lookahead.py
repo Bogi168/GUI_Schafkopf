@@ -88,6 +88,7 @@ _POINT_VALUE = 0.05
 
 _SAUSPIEL_PRICE = 20
 _ALONE_PRICE = 30
+# A Geier has as many.
 _WENZ_TRUMPS = 4
 
 

@@ -7,6 +7,8 @@ from system.Renderer import PlayAgainDecision
 from schafkopf_classes.Schafkopf import Schafkopf
 from game_classes.Game import Game
 from game_classes.game_modes.Sauspiel import Sauspiel
+from game_classes.game_modes.Geier import Geier
+from game_classes.game_modes.GeierTout import GeierTout
 from game_classes.game_modes.Wenz import Wenz
 from game_classes.game_modes.SoloTout import SoloTout
 from game_classes.game_modes.Ramsch import Ramsch
@@ -557,13 +559,18 @@ def test_games_are_asked_for_every_match_and_keep_the_last_choice(
     schafkopf.main()
 
     calls = [call.kwargs for call in renderer.ask_barred_games.call_args_list]
-    # Everything is allowed at first; a new match starts from the last choice.
-    assert [call["barred"] for call in calls] == [frozenset(), choices[0]]
+    # Only the Geier is barred at first; a new match starts from the last choice.
+    assert [call["barred"] for call in calls] == [
+        frozenset({Geier, GeierTout}),
+        choices[0],
+    ]
     assert [game.name for game in calls[0]["games"]] == [
         "Sauspiel",
         "Hochzeit",
+        "Geier",
         "Wenz",
         "Solo",
+        "Geier Tout",
         "Wenz Tout",
         "Solo Tout",
         "Ramsch",
@@ -585,7 +592,9 @@ def test_nobody_is_asked_for_a_barred_ramsch(schafkopf, monkeypatch):
 def test_the_human_is_only_offered_allowed_games(schafkopf):
     schafkopf.prepare_cards()
     human = schafkopf.players[0]
-    schafkopf.game_decision_validator.barred_games = frozenset({Wenz, SoloTout})
+    schafkopf.game_decision_validator.barred_games = frozenset(
+        {Geier, GeierTout, Wenz, SoloTout}
+    )
 
     human.choose_game_mode(prev_game_mode=Sauspiel)
 
@@ -594,3 +603,17 @@ def test_the_human_is_only_offered_allowed_games(schafkopf):
         {"1": "Solo", "2": "Wenz Tout"},
         {"1": "Hochzeit", "2": "Solo", "3": "Wenz Tout"},
     )
+
+
+def test_a_geier_is_only_offered_once_it_was_allowed(schafkopf):
+    schafkopf.prepare_cards()
+    human = schafkopf.players[0]
+
+    def offered():
+        human.choose_game_mode(prev_game_mode=None)
+        options = schafkopf.renderer.ask_game_mode.call_args.kwargs["options"]
+        return set(options.values()) & {Geier, GeierTout}
+
+    assert offered() == set()
+    schafkopf.game_decision_validator.barred_games = frozenset()
+    assert offered() == {Geier, GeierTout}
