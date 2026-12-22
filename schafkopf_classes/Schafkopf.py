@@ -340,11 +340,12 @@ class Schafkopf:
             prev_starter_index=self.players.index(self.starter)
         )
 
-    def _take_over_stakes(self, saved: SavedMatch) -> None:
+    def _take_over_settings(self, saved: SavedMatch) -> None:
         self.base_price = saved.base_price
         self.call_price = saved.call_price
         self.alone_price = saved.alone_price
         self.ramsch_limit = saved.ramsch_limit
+        self.game_decision_validator.barred_games = saved.barred_games
 
     def _continue_match(self, saved: SavedMatch) -> None:
         self.players = self._create_players(player_name=saved.player_name)
@@ -352,7 +353,6 @@ class Schafkopf:
         for player, money in zip(self.seating, saved.money):
             player.money = money
         self.starter = self.seating[saved.starter_seat]
-        self.game_decision_validator.barred_games = saved.barred_games
         self.renderer.set_players(self.players)
         self.journal.resume(saved)
 
@@ -375,7 +375,7 @@ class Schafkopf:
         saved = self.journal.load()
         if saved is not None:
             # Even if the player starts over, these are what they are offered.
-            self._take_over_stakes(saved)
+            self._take_over_settings(saved)
         if saved is not None and self.renderer.ask_continue_match(saved.player_name):
             self._continue_match(saved)
         else:

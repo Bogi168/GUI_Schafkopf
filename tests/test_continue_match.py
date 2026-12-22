@@ -251,8 +251,9 @@ def test_starting_over_keeps_the_old_match_until_the_new_one_begins(
 
 
 @pytest.mark.parametrize("ramsch_limit", [None, 250])
-def test_starting_over_offers_the_stakes_of_the_last_match(match_file, ramsch_limit):
-    saved = SavedMatch("Anna", [0] * 4, 0, 15, 40, 80, ramsch_limit, frozenset())
+def test_starting_over_offers_the_settings_of_the_last_match(match_file, ramsch_limit):
+    barred = frozenset({Ramsch})
+    saved = SavedMatch("Anna", [0] * 4, 0, 15, 40, 80, ramsch_limit, barred)
     MatchJournal(renderer=MagicMock(), path=match_file).begin_hand(saved)
     renderer = _renderer()
     renderer.ask_continue_match.return_value = False
@@ -263,11 +264,14 @@ def test_starting_over_offers_the_stakes_of_the_last_match(match_file, ramsch_li
     renderer.ask_prices.assert_called_once_with(
         base_price=15, call_price=40, alone_price=80, ramsch_limit=ramsch_limit
     )
+    renderer.ask_barred_games.assert_called_once()
+    assert renderer.ask_barred_games.call_args.kwargs["barred"] == barred
     # They are only an offer.
     assert schafkopf.base_price == renderer.ask_prices.return_value[0]
+    assert schafkopf.game_decision_validator.barred_games == frozenset()
 
 
-def test_the_first_match_offers_the_usual_stakes(match_file):
+def test_the_first_match_offers_the_usual_settings(match_file):
     renderer = _renderer()
 
     _schafkopf(renderer, match_file).main()
@@ -275,6 +279,9 @@ def test_the_first_match_offers_the_usual_stakes(match_file):
     renderer.ask_prices.assert_called_once_with(
         base_price=10, call_price=20, alone_price=30, ramsch_limit=None
     )
+    assert renderer.ask_barred_games.call_args.kwargs["barred"] == {
+        game for game in GameRegistry.all_games() if game.is_barred_by_default
+    }
 
 
 def test_a_new_match_is_saved_before_its_first_hand(monkeypatch, match_file):

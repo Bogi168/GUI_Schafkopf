@@ -23,7 +23,7 @@ hand through - without ever looking at anybody's cards.
 
 Before every match you can cross out games that shouldn't be played, neither by
 the bots nor by you (GUI only). Every kind of Geier and Colored Wenz starts
-crossed out; click a game to bring it in.
+crossed out the first time; click a game to bring it in.
 
 The GUI speaks German (default) and English. Switch between them with the buttons
 in the top right corner of the start pages or in the menu. The choice is kept in
@@ -33,8 +33,8 @@ The pencil next to your name at the table lets you change it at any time.
 
 You can close the game at any time, even in the middle of a hand. The next start
 offers to continue exactly where you left off, or to start over. The match is kept
-in `~/.schafkopf/match.json`. Whoever starts over is offered the stakes of the last
-match.
+in `~/.schafkopf/match.json`. Whoever starts over is offered the games
+and stakes of the last match.
 
 Doubling (Legen), shooting (Schießen/Zurückschießen), Schneider, Schwarz and
 Laufende are all part of the scoring, and every player's money balance is
