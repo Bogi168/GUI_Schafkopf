@@ -178,7 +178,7 @@ def _card(name):
     return _cards(name)[0]
 
 
-def _overrule_attempt(monkeypatch, hand, rule, other, gains=10.0, **changes):
+def _overrule_attempt(monkeypatch, hand, rule, other, gains=10.0, is_chooser=False, **changes):
     """What a player leads if ``other`` looks better than the ``rule`` card by
     ``gains`` in the imagined hands. EA is called."""
 
@@ -193,6 +193,9 @@ def _overrule_attempt(monkeypatch, hand, rule, other, gains=10.0, **changes):
         tricks_remaining=8,
         call_sau=_card("EA"),
         doublers=None,
+        game_chooser=next(
+            other for other in context.table_order if (other is player) == is_chooser
+        ),
         **changes,
     )
     gains = gains if isinstance(gains, list) else [gains] * 10
@@ -264,3 +267,59 @@ def test_an_opponent_who_does_not_seek_is_probably_void():
 
     assert view.likelihood(void) == view.likelihood(owner) == 1
     assert view.likelihood(holding) < 0.5
+
+
+@pytest.mark.parametrize("is_chooser, led", [(True, "GO"), (False, "GA")])
+def test_the_chooser_starts_with_trumps(monkeypatch, is_chooser, led):
+    """Only the partner may start with another Sau if it looks much better."""
+
+    assert _overrule_attempt(
+        monkeypatch, _WEAK, "GO", "GA", is_chooser=is_chooser, is_active_team=True
+    ) == _card(led)
+
+
+@pytest.mark.parametrize(
+    "trick, gains, overrules",
+    [
+        # The last to act doesn't let a Sau go,
+        ("S9 SA SK", 10.0, False),
+        # with somebody still to act it takes a very good reason,
+        ("S9 SA", [15.0, -5.0] * 5, False),
+        ("S9 SA", 10.0, True),
+        # and a thin trick is an ordinary decision.
+        ("S9 SK S8", 10.0, True),
+    ],
+)
+def test_a_full_card_is_not_let_go(monkeypatch, trick, gains, overrules):
+    player, _, context = _first_decision("Sauspiel")
+    hand = _cards("HX G8 G7")
+    player.player_cards = hand
+    others = [other for other in context.table_order if other is not player]
+    played = _cards(trick)
+    current_trick = list(zip(others, played))
+    leaders = others[: len(played)]
+    context = replace(
+        context,
+        current_trick=current_trick,
+        table_order=[*leaders, player, *others[len(played):]],
+        trick_history=[],
+        played_cards_history=[],
+        tricks_remaining=3,
+        doublers=None,
+    )
+    gains = gains if isinstance(gains, list) else [gains] * 10
+    _with_results(
+        monkeypatch,
+        {
+            card_id(hand[0]): iter([0.0] * 10),
+            card_id(hand[1]): iter(gains),
+            card_id(hand[2]): iter([0.0] * 10),
+        },
+    )
+    monkeypatch.setattr(
+        lookahead, "_imagine_hands", lambda view: [HandState([], [], 0, 0)] * 10
+    )
+
+    decision = think_ahead(player, hand, hand[0], context)
+
+    assert decision == hand[1 if overrules else 0]

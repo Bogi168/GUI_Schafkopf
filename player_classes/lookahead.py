@@ -68,6 +68,8 @@ _MIN_STANDARD_ERRORS = 1.0
 # replayed with the real hands), above it 5 cents and more.
 _MIN_STANDARD_ERRORS_AGAINST_DRAWING = 2.0
 
+# Letting a full card go instead of trumping it takes as good a reason.
+_MIN_STANDARD_ERRORS_AGAINST_RUFFING = 2.0
 # How likely an opponent of the chooser is to lead something else although
 # they could seek the callsau: whoever doesn't seek it is probably void.
 _LEADS_WITHOUT_SEEKING = 0.1
@@ -110,6 +112,7 @@ class PublicView:
         self.rules = CardRules(
             context.trumps, context.card_power_calculator, context.call_sau
         )
+        self.player = player
         self._order = context.table_order
         self.seat = self._order.index(player)
         self.hand = [card_id(card) for card in player.player_cards]
@@ -390,10 +393,24 @@ def _result(
     )
 
 
+def _is_fat_ruff(view: PublicView, card: int) -> bool:
+    """Whether ``card`` trumps a plain trick with a full card in it, beating
+    what has been played so far."""
+
+    rules, trick = view.rules, view.trick
+    return (
+        bool(trick)
+        and rules.suit[trick[0]] != TRUMP_SUIT
+        and rules.suit[card] == TRUMP_SUIT
+        and sum(rules.points[played] for played in trick) >= _FULL_CARD_POINTS
+        and all(rules.beats(card, played) for played in trick)
+    )
+
+
 def _is_against_practice(
     view: PublicView, card: int, rule_card: int, context: CardPlayContext
 ) -> bool:
-    """Whether leading ``card`` instead of ``rule_card`` breaks a rule that no
+    """Whether playing ``card`` instead of ``rule_card`` breaks a rule that no
     imagined hand overrules.
 
     Imagined players know each other's cards and teams, which makes these
@@ -401,8 +418,14 @@ def _is_against_practice(
     with the real hands they gained nothing or lost.
     """
 
-    if context.is_ramsch or context.current_trick:
+    if context.is_ramsch:
         return False
+    if context.current_trick:
+        return (
+            len(context.current_trick) == 3
+            and _is_fat_ruff(view, rule_card)
+            and not _is_fat_ruff(view, card)
+        )
     rules = view.rules
     is_trump = rules.suit[card] == TRUMP_SUIT
     if context.plays_for_chooser:
@@ -411,6 +434,16 @@ def _is_against_practice(
             and rules.suit[card] == rules.call_suit != rules.suit[rule_card]
         ):
             # Seeking the own callsau only helps opponents who are void.
+            return True
+        if (
+            context.game_chooser is view.player
+            and not context.is_solo_mode
+            and context.tricks_remaining >= _EARLY_GAME_TRICKS
+            and rules.suit[rule_card] == TRUMP_SUIT
+            and not is_trump
+        ):
+            # The chooser starts with trumps, not with a Sau of another suit
+            # (replayed 170 times: no gain).
             return True
         # No Herz Sau or Zehn into the blue while the others can beat it.
         return (
@@ -442,10 +475,13 @@ def _is_against_practice(
 def _standard_errors_needed(
     view: PublicView, card: int, rule_card: int, context: CardPlayContext
 ) -> float:
+    if context.is_ramsch:
+        return _MIN_STANDARD_ERRORS
+    if _is_fat_ruff(view, rule_card) and not _is_fat_ruff(view, card):
+        return _MIN_STANDARD_ERRORS_AGAINST_RUFFING
     suit = view.rules.suit
     if (
-        not context.is_ramsch
-        and not context.current_trick
+        not context.current_trick
         and context.plays_for_chooser
         and not context.is_solo_mode
         and suit[rule_card] == TRUMP_SUIT != suit[card]

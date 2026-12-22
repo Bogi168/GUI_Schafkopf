@@ -441,6 +441,38 @@ def _choose_durchmarsch_card(
     return min(legal_cards, key=lambda card: (card.card_type.points, power(card)))
 
 
+def _bring_home(legal_cards: list[Card], context: CardPlayContext) -> Card | None:
+    """The fullest Herz to trump a plain trick with as the last to act, if it
+    holds a full card and may belong to an opponent.
+
+    A mere suspicion that the winner is our partner is no reason to let it go:
+    the points of trick and Herz are ours either way.
+    """
+
+    trick = [card for _, card in context.current_trick]
+    if (
+        context.is_ramsch
+        or context.is_tout
+        or len(trick) < 3
+        or trick[0] in context.trumps
+        or sum(card.card_type.points for card in trick) < _HIGH_VALUE_THRESHOLD
+    ):
+        return None
+    strongest_of = context.card_power_calculator.get_strongest_played_card
+    strongest = strongest_of(played_cards=trick, trumps=context.trumps)
+    winner = context.current_trick[trick.index(strongest)][0]
+    if winner not in context.team_knowledge.unknown:
+        return None
+    herz_winners = [
+        card
+        for card in legal_cards
+        if card in context.trumps
+        and card.card_type not in (Type.OBER, Type.UNTER)
+        and strongest_of(played_cards=[*trick, card], trumps=context.trumps) == card
+    ]
+    return max(herz_winners, key=lambda card: card.card_type.points, default=None)
+
+
 def choose_card_to_play(
     player: Player, legal_cards: list[Card], context: CardPlayContext
 ) -> Card:
@@ -453,7 +485,7 @@ def choose_card_to_play(
     choose_by_rules = (
         _choose_follow_card if context.current_trick else _choose_lead_card
     )
-    rule_card = choose_by_rules(
+    rule_card = _bring_home(legal_cards, context) or choose_by_rules(
         player=player, legal_cards=legal_cards, context=suspected
     )
     return think_ahead(player, legal_cards, rule_card, context)

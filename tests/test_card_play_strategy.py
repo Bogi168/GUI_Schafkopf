@@ -6,6 +6,7 @@ from card_classes.CardPowerCalculator import (
     SauspielCardPowerCalculator,
 )
 from player_classes.card_play_strategy import (
+    _bring_home,
     CardPlayContext,
     _is_highest_remaining,
     _non_trump_suit_count,
@@ -1853,3 +1854,28 @@ def test_ramsch_runs_through_once_losing_is_otherwise_certain(
     assert (
         choose_card_to_play(player, [eichel_sau, eichel_seven], follow) == eichel_sau
     )
+
+
+@pytest.mark.parametrize("winner_is", ["unknown", "teammate"])
+def test_last_to_act_brings_a_full_trick_home_unless_the_partner_has_it(
+    schellen_sau, schellen_nine, schellen_koenig, herz_ten, herz_seven, gruen_eight,
+    eichel_sau, sauspiel_trumps, winner_is,
+):
+    leader, second, winner = (_FakePlayer([]) for _ in range(3))
+    is_unknown = winner_is == "unknown"
+    hand = [herz_ten, herz_seven, gruen_eight]
+    context = _context(
+        current_trick=[
+            (leader, schellen_nine), (second, schellen_koenig), (winner, schellen_sau)
+        ],
+        trumps=sauspiel_trumps,
+        call_sau=eichel_sau,
+        opponents=[leader],
+        unknown=[second, winner] if is_unknown else [],
+        teammates=[] if is_unknown else [second, winner],
+        tricks_remaining=3,
+    )
+
+    assert (_bring_home(hand, context) == herz_ten) == is_unknown
+    if not is_unknown:
+        assert _bring_home(hand, context) is None
