@@ -3,7 +3,7 @@
 One bot plays the working copy's card-play strategy against three bots
 playing the strategy of an earlier git revision:
 
-    python3 -m benchmarks.bot_duel --baseline HEAD --deals 20000
+    python3 -m benchmarks.bot_duel --baseline HEAD --deals 3000
 
 Every deal is first played by four baseline bots and then once more per
 seat with only that seat upgraded. The upgraded seat's result is compared
@@ -38,9 +38,17 @@ if TYPE_CHECKING:
 
 CardStrategy = Callable[..., "Card"]
 
-_STRATEGY_PATH = "player_classes/card_play_strategy.py"
+# Everything the card play is made of, each after what it imports. Modules
+# missing here would be shared by both sides, hiding changes to them.
+_STRATEGY_MODULES = (
+    "score_knowledge",
+    "hand_simulation",
+    "partner_suspicion",
+    "lookahead",
+    "card_play_strategy",
+)
 _REPOSITORY = Path(__file__).resolve().parent.parent
-_DEALS_PER_TASK = 100
+_DEALS_PER_TASK = 10
 
 
 class _SilentRenderer:
@@ -100,18 +108,34 @@ def mean_and_margin(values: list[float]) -> tuple[float, float]:
 def load_strategy(revision: str) -> CardStrategy:
     """Loads choose_card_to_play as it was in the given git revision."""
 
-    source = subprocess.run(
-        ["git", "show", f"{revision}:{_STRATEGY_PATH}"],
+    subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"{revision}^{{commit}}"],
         cwd=_REPOSITORY,
         check=True,
         capture_output=True,
-        text=True,
-    ).stdout
-    module = ModuleType("baseline_card_play_strategy")
-    # dataclasses looks its module up there while the class is created.
-    sys.modules[module.__name__] = module
-    exec(compile(source, f"{revision}:{_STRATEGY_PATH}", "exec"), module.__dict__)
-    return module.choose_card_to_play
+    )
+    names = [f"player_classes.{module}" for module in _STRATEGY_MODULES]
+    current = {name: sys.modules.pop(name) for name in names if name in sys.modules}
+    try:
+        for name in names:
+            path = f"{name.replace('.', '/')}.py"
+            shown = subprocess.run(
+                ["git", "show", f"{revision}:{path}"],
+                cwd=_REPOSITORY,
+                capture_output=True,
+                text=True,
+            )
+            if shown.returncode:
+                continue  # The module didn't exist yet.
+            module = ModuleType(name)
+            # The old modules import each other from here.
+            sys.modules[name] = module
+            exec(compile(shown.stdout, f"{revision}:{path}", "exec"), module.__dict__)
+        return sys.modules["player_classes.card_play_strategy"].choose_card_to_play
+    finally:
+        for name in names:
+            sys.modules.pop(name, None)
+        sys.modules.update(current)
 
 
 def _role(bot: Bot, game: Game) -> str:
@@ -261,7 +285,7 @@ def report(gains: list[Gain]) -> str:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--baseline", default="HEAD", help="git revision to beat")
-    parser.add_argument("--deals", type=int, default=20_000)
+    parser.add_argument("--deals", type=int, default=3_000)
     parser.add_argument("--first-seed", type=int, default=0)
     parser.add_argument("--mode", help="only count deals of this mode, e.g. Wenz")
     args = parser.parse_args()

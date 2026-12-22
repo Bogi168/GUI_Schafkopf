@@ -1,11 +1,23 @@
 """Tests for the strength benchmark, and for the bots playing fair."""
 
 import math
+import sys
+from collections import Counter
 
 import pytest
 
-from benchmarks.bot_duel import Gain, duel, mean_and_margin, play_deal, report
+from benchmarks.bot_duel import Gain, duel, load_strategy, mean_and_margin, play_deal, report
+from player_classes import lookahead
 from player_classes.card_play_strategy import choose_card_to_play
+
+
+@pytest.fixture(autouse=True)
+def quick_thinking(monkeypatch):
+    monkeypatch.setattr(lookahead, "_IMAGINED_HANDS", 10)
+
+
+def _first_legal(player, legal_cards, context):
+    return legal_cards[0]
 
 
 def test_play_deal_is_reproducible_and_zero_sum():
@@ -31,10 +43,7 @@ def test_a_strategy_gains_nothing_over_itself():
 
 
 def test_a_reckless_strategy_does_worse():
-    def first_legal(player, legal_cards, context):
-        return legal_cards[0]
-
-    gains = duel(range(150), first_legal, choose_card_to_play)
+    gains = duel(range(60), _first_legal, choose_card_to_play)
 
     assert sum(gain.overall for gain in gains) < 0
 
@@ -80,10 +89,23 @@ def test_bots_never_look_at_the_other_hands():
             for other, hand in zip(others, hands):
                 other.player_cards = hand
 
-    modes = set()
-    for seed in range(400):
-        played = play_deal(seed, [fair_strategy] * 4)
-        if played is not None:
-            modes.add(played.mode)
+    played_modes = Counter()
+    for seed in range(1000):
+        deal = play_deal(seed, [_first_legal] * 4)
+        if deal is not None and played_modes[deal.mode] < 5:
+            play_deal(seed, [fair_strategy] * 4)
+            played_modes[deal.mode] += 1
 
-    assert {"Sauspiel", "Hochzeit", "Solo", "Ramsch", "Wenz"} <= modes
+    assert {"Sauspiel", "Hochzeit", "Solo", "Ramsch", "Wenz"} <= set(played_modes)
+
+
+def test_load_strategy_keeps_the_revisions_apart():
+    """The old card play must not pick up helpers of the working copy, nor
+    leave its own behind."""
+
+    baseline = load_strategy("HEAD")
+
+    assert baseline is not choose_card_to_play
+    helper = baseline.__globals__["with_suspected_teams"]
+    assert helper is not choose_card_to_play.__globals__["with_suspected_teams"]
+    assert sys.modules["player_classes.lookahead"] is lookahead

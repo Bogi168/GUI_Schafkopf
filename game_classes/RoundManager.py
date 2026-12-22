@@ -127,6 +127,7 @@ class RoundManager:
             known_trumpless=list(self.known_trumpless),
             shooters=list(self.shooters),
             retaliators=list(self.retaliators),
+            table_order=list(self.players),
         )
 
     def play_card(self, player: Player) -> None:

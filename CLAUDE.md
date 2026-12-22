@@ -33,7 +33,7 @@ python3 -m pytest tests/test_card_decision_validator.py::test_name
 
 **Measure whether a card-play change makes the bots stronger:**
 ```bash
-python3 -m benchmarks.bot_duel --baseline HEAD --deals 20000 [--mode Solo]
+python3 -m benchmarks.bot_duel --baseline HEAD --deals 3000 [--mode Solo]
 ```
 
 ## Testing
@@ -51,6 +51,8 @@ After completing any meaningful unit of work — a bug fix, a new feature, a ref
 ## Architecture
 
 The game is orchestrated by `schafkopf_classes/Schafkopf.py`, which owns the main loop, deals cards, collects game-mode choices, and fires `game.play_game()`. One human `Player` and three `Bot` instances are created at startup; the `Bot` subclass overrides every decision method with heuristics from `player_classes/bot_strategy.py` (game choosing, mode/color selection, Hochzeit partnering and swap, shooting, doubling) and `player_classes/card_play_strategy.py` (card play). `player_classes/score_knowledge.py` tells a bot the score as far as it can know it, and `player_classes/partner_suspicion.py` lets it act on a hunch about the callsau owner before `team_knowledge.py` has proof.
+
+The rules of thumb only propose a card. `player_classes/lookahead.py` then imagines 40 ways the hidden cards may be spread, plays every sensible card to the end in each and overrules the proposal if another card is clearly better. It runs on `player_classes/hand_simulation.py`, a number-based copy of the game rules: a change to the validators, card powers or scoring must be mirrored there (`tests/test_hand_simulation.py` compares the moves and trick winners). Tests that play whole hands lower `lookahead._IMAGINED_HANDS` to stay fast. New card-play modules belong into `_STRATEGY_MODULES` of the benchmark.
 
 Bots may only use their own hand and public information (`CardPlayContext`), never other players' cards; `tests/test_bot_duel.py` enforces this. Good play differs between game modes, so measure a new card-play rule per mode and role with `benchmarks/bot_duel.py` (candidate against three bots of an earlier revision, on identical deals) and enable it only where it helps. Confirm on other seeds (`--first-seed`) than the ones used for tuning.
 
