@@ -14,6 +14,7 @@ from card_classes.Cards import Card, Color, Type
 from system.gui import constants as c
 from system.gui.images import suit_image
 from system.gui.painter import Painter
+from system.translations import Language, translate
 
 S = c.RENDER_SCALE
 
@@ -35,7 +36,13 @@ _PIPS: dict[Type, list[tuple[float, float]]] = {
 
 @lru_cache(maxsize=512)
 def _face(
-    color: Color, card_type: Type, size: tuple[int, int], dim: bool, angle: int, fonts: c.Fonts
+    color: Color,
+    card_type: Type,
+    name: str,
+    size: tuple[int, int],
+    dim: bool,
+    angle: int,
+    fonts: c.Fonts,
 ) -> pygame.Surface:
     width, height = size
     surface = pygame.Surface((width * S, height * S), pygame.SRCALPHA)
@@ -53,7 +60,7 @@ def _face(
     elif card_type is Type.SAU:
         paint.image(suit_image(color, round(width * 0.68)), (center_x, height * 0.53))
     else:
-        letter = fonts.card_letter.render(card_type.display_name[0], True, ink)
+        letter = fonts.card_letter.render(name[0], True, ink)
         letter = pygame.transform.smoothscale_by(letter, width / c.HAND_CARD_SIZE[0])
         symbol = suit_image(color, round(width * 0.34))
         letter_y, symbol_y = {
@@ -72,7 +79,7 @@ def _face(
     # Name in the corner, repeated upside down where the picture leaves room.
     is_number = card_type in (Type.SEVEN, Type.EIGHT, Type.NINE, Type.TEN)
     font = fonts.card_type if is_number else fonts.card_type_small
-    index = font.render(card_type.display_name, True, ink)
+    index = font.render(name, True, ink)
     if width < c.HAND_CARD_SIZE[0]:
         index = pygame.transform.smoothscale_by(index, width / c.HAND_CARD_SIZE[0])
     surface.blit(index, (8 * S, 2 * S))
@@ -119,11 +126,13 @@ def draw_card_face(
     rect: pygame.Rect,
     card: Card,
     fonts: c.Fonts,
+    language: Language,
     dim: bool = False,
     angle: int = 0,
 ) -> None:
     paint.shadow(rect, angle)
-    image = _face(card.card_color, card.card_type, rect.size, dim, angle, fonts)
+    name = translate(card.card_type.display_name, language)
+    image = _face(card.card_color, card.card_type, name, rect.size, dim, angle, fonts)
     paint.image(image, rect.center)
 
 

@@ -41,7 +41,7 @@ class Type(IntEnum):
             Type.NINE: "9",
             Type.UNTER: "Unter",
             Type.OBER: "Ober",
-            Type.KOENIG: "König",
+            Type.KOENIG: "King",
             Type.TEN: "10",
             Type.SAU: "Sau",
         }

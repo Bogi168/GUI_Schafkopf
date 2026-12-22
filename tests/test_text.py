@@ -183,7 +183,7 @@ def test_show_collector_of_cards_with_more_than_four_cards(
 
     assert (
         result
-        == "\nDaniel collected (Herz Ober), (Grün Unter), (Schellen König), (Eichel 10)\n"
+        == "\nDaniel collected (Herz Ober), (Grün Unter), (Schellen King), (Eichel 10)\n"
     )
 
 

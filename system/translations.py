@@ -61,6 +61,8 @@ _GERMAN: dict[str, str] = {
     "Colored Wenz Tout": "Farbwenz Tout",
     "{color} Sau": "{color}-Sau",
     "{color} trump": "Trumpf: {color}",
+    # The only card that isn't called the same
+    "King": "König",
     # Before the match
     "What is your name?": "Wie heißt du?",
     "Sit down": "Hinsetzen",

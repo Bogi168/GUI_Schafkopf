@@ -99,7 +99,7 @@ def test_every_card_has_its_own_face(renderer):
     for card in Cards().deck:
         surface = pygame.Surface((400, 500))
         rect = pygame.Rect((20, 20), c.HAND_CARD_SIZE)
-        draw_card_face(Painter(surface), rect, card, renderer.fonts)
+        draw_card_face(Painter(surface), rect, card, renderer.fonts, Language.GERMAN)
         faces.add(pygame.image.tobytes(surface, "RGB"))
 
     assert len(faces) == 32

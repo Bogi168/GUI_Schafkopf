@@ -105,7 +105,10 @@ class Panels:
             offset = index - 1.5
             rect.center = (round(_SCREEN_CENTER_X + offset * 104), round(156 + abs(offset) ** 2 * 9))
             card = Card(card_color=color, card_type=Type.OBER)
-            draw_card_face(self.paint, rect, card, self.fonts, angle=round(-offset * 9))
+            angle = round(-offset * 9)
+            draw_card_face(
+                self.paint, rect, card, self.fonts, self.state.language, angle=angle
+            )
         self.paint.text("Schafkopf", self.fonts.hero, c.CHALK, (_SCREEN_CENTER_X, 324))
 
         if pending.kind == "player_name":

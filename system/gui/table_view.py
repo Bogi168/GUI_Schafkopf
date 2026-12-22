@@ -261,7 +261,9 @@ class TableView:
             elif legal_mask is not None and rect.collidepoint(mouse_pos):
                 draw_rect = rect.move(0, -c.HAND_HOVER_LIFT)
                 self.paint.rect(c.CHALK_YELLOW, draw_rect.inflate(8, 8), radius=11)
-            draw_card_face(self.paint, draw_rect, card, self.fonts, dim=not legal)
+            draw_card_face(
+                self.paint, draw_rect, card, self.fonts, self.state.language, dim=not legal
+            )
 
         if legal_mask is not None:
             # Clicks are tested against the resting position: the cursor stays
@@ -278,7 +280,12 @@ class TableView:
         if center is not None:
             rect.center = (round(center[0]), round(center[1]))
         draw_card_face(
-            self.paint, rect, entry.card, self.fonts, angle=c.CENTER_CARD_TILT[entry.seat]
+            self.paint,
+            rect,
+            entry.card,
+            self.fonts,
+            self.state.language,
+            angle=c.CENTER_CARD_TILT[entry.seat],
         )
 
     def _draw_center(self) -> None:
@@ -330,7 +337,12 @@ class TableView:
         center = _between(self._deal_target(slide.seat), rect.center, amount)
         rect.center = (round(center[0]), round(center[1]))
         draw_card_face(
-            self.paint, rect, slide.card, self.fonts, angle=c.CENTER_CARD_TILT[slide.seat]
+            self.paint,
+            rect,
+            slide.card,
+            self.fonts,
+            self.state.language,
+            angle=c.CENTER_CARD_TILT[slide.seat],
         )
 
     def _draw_swap_animation(self) -> None:

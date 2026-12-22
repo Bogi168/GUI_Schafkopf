@@ -2,6 +2,7 @@ import os
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
+import pygame
 import pytest
 
 from card_classes.Cards import Card, Cards, Color, Type
@@ -10,6 +11,7 @@ from game_classes.game_modes.Sauspiel import Sauspiel
 from schafkopf_classes import Schafkopf  # noqa: F401 - registers all games
 from system import text, translations
 from system.gui import constants as c
+from system.gui.cards import draw_card_face
 from system.gui.painter import Painter, text_width
 from system.gui.renderer import GUIRenderer
 from system.gui.state import PendingRequest, PlayedCardEntry
@@ -22,7 +24,7 @@ _SAME_IN_BOTH = {"Schafkopf", "Limit", "Schneider", "Sauspiel", "Hochzeit", "Ram
 _SAME_IN_BOTH |= {"Geier", "Wenz", "Solo", "Geier Tout", "Wenz Tout", "Solo Tout"}
 _SAME_IN_BOTH |= {language.value for language in Language}
 _SAME_IN_BOTH |= {color.display_name for color in Color}
-_SAME_IN_BOTH |= {card_type.display_name for card_type in Type}
+_SAME_IN_BOTH |= {t.display_name for t in Type if t is not Type.KOENIG}
 
 
 def test_a_phrase_reads_like_its_english_text():
@@ -275,6 +277,20 @@ def test_the_trump_color_fits_the_slate(renderer, color, language):
     # Left margin, the suit symbol and the right margin.
     room = c.SLATE_RECT.width - 26 - 50 - 26
     assert text_width(detail, renderer.fonts.name) <= room
+
+
+def test_only_the_king_has_another_name_on_his_card(renderer):
+    def face(card_type, language):
+        surface = pygame.Surface((400, 500))
+        rect = pygame.Rect((20, 20), c.HAND_CARD_SIZE)
+        card = Card(Color.HERZ, card_type)
+        draw_card_face(Painter(surface), rect, card, renderer.fonts, language)
+        return pygame.image.tobytes(surface, "RGB")
+
+    different = [t for t in Type if len({face(t, lang) for lang in Language}) == 2]
+    assert different == [Type.KOENIG]
+    assert translate(Type.KOENIG.display_name, Language.ENGLISH) == "King"
+    assert translate(Type.KOENIG.display_name, Language.GERMAN) == "König"
 
 
 # ---------------------------------------------------------------------------

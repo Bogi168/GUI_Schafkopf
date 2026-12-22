@@ -41,7 +41,7 @@ def test_type_display_names():
     assert Type.NINE.display_name == "9"
     assert Type.UNTER.display_name == "Unter"
     assert Type.OBER.display_name == "Ober"
-    assert Type.KOENIG.display_name == "König"
+    assert Type.KOENIG.display_name == "King"
     assert Type.TEN.display_name == "10"
     assert Type.SAU.display_name == "Sau"
 
