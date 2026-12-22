@@ -67,7 +67,7 @@ _YES_NO_PROMPTS: dict[YesNoKind, Callable[[str], str]] = {
 }
 
 _CHOICE_ANNOUNCEMENT_DELAY = 1.6
-_FAREWELL_DELAY = 6.0
+_FAREWELL_DELAY = 5.0
 # A double click on "Quit" must not skip the farewell.
 _FAREWELL_MINIMUM = 0.5
 _SHUFFLE_DURATION = 1.0
