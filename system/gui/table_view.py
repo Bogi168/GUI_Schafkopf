@@ -386,14 +386,21 @@ class TableView:
             state.current_game_mode, self.fonts.title, c.CHALK_YELLOW, (left, top + 48), "midleft"
         )
         chooser = state.current_game_mode_chooser_seat
+        partner = state.current_game_mode_partner_seat
         who = "Everyone for themselves" if chooser is None else f"{state.seat_names[chooser]} plays"
-        self.paint.text(
-            fit_text(who, self.fonts.body, right - left),
-            self.fonts.body,
-            c.CHALK,
-            (left, top + 92),
-            "midleft",
-        )
+        lines = [who]
+        if partner is not None:
+            lines = [f"{who} with {state.seat_names[partner]}"]
+            if text_width(lines[0], self.fonts.body) > right - left:
+                lines = [who, f"with {state.seat_names[partner]}"]
+        for index, line in enumerate(lines):
+            self.paint.text(
+                fit_text(line, self.fonts.body, right - left),
+                self.fonts.body,
+                c.CHALK,
+                (left, top + 92 + index * 28),
+                "midleft",
+            )
         if state.current_game_mode_detail is not None:
             x = left
             if state.current_game_mode_detail_color is not None:

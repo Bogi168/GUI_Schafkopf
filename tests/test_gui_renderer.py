@@ -120,6 +120,33 @@ def test_render_game_mode_none_resets_previous_round(renderer, eichel_sau):
     assert renderer.state.show_previous_round is False
 
 
+def test_slate_names_the_hochzeit_partner(renderer, player_1, player_2, monkeypatch):
+    renderer.state.seat_names = ["Anna", "Bot 1", "Bot 2", "Bot 3"]
+    texts = []
+    draw_text = renderer.table_view.paint.text
+    monkeypatch.setattr(
+        renderer.table_view.paint,
+        "text",
+        lambda text, *args, **kwargs: texts.append(text) or draw_text(text, *args, **kwargs),
+    )
+
+    renderer.render_game_mode("Hochzeit", chooser=player_1, partner=player_2)
+    renderer.table_view.draw((0, 0))
+    assert "Anna plays with Bot 1" in texts
+
+    # Long names continue on a second line.
+    renderer.state.seat_names[0] = "Maximiliane"
+    renderer.table_view.draw((0, 0))
+    assert "Maximiliane plays" in texts and "with Bot 1" in texts
+
+    # Nobody may learn the partner in a Sauspiel, not even from an old Hochzeit.
+    texts.clear()
+    renderer.render_game_mode("Sauspiel", chooser=player_1)
+    renderer.table_view.draw((0, 0))
+    assert "Maximiliane plays" in texts
+    assert not any("with" in text for text in texts)
+
+
 def test_render_game_mode_none_shows_pending_lamps_for_bots(renderer):
     renderer.render_game_mode(game_mode_name=None, chooser=None)
 

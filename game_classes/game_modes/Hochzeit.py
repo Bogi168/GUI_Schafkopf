@@ -57,6 +57,8 @@ class Hochzeit(Game):
             card_decision_validator=HochzeitCardDecisionValidator(),
         )
         self.game_chooser = game_chooser
+        # Known to the whole table, unlike the partner in a Sauspiel.
+        self.partner = partner
         self.base_price = base_price
         self.alone_price = alone_price
 

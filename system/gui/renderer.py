@@ -337,11 +337,14 @@ class GUIRenderer(Renderer):
         chooser: Player | None,
         detail: str | None = None,
         detail_color: Color | None = None,
+        partner: Player | None = None,
     ) -> None:
         seat = self._ensure_seat(chooser) if chooser is not None else None
+        partner_seat = self._ensure_seat(partner) if partner is not None else None
         with self.lock:
             self.state.current_game_mode = game_mode_name
             self.state.current_game_mode_chooser_seat = seat
+            self.state.current_game_mode_partner_seat = partner_seat
             self.state.current_game_mode_detail = detail
             self.state.current_game_mode_detail_color = detail_color
             if game_mode_name is None and chooser is None:
@@ -375,6 +378,7 @@ class GUIRenderer(Renderer):
             # this hand's game while the player is asked to play again.
             self.state.current_game_mode = None
             self.state.current_game_mode_chooser_seat = None
+            self.state.current_game_mode_partner_seat = None
             self.state.current_game_mode_detail = None
             self.state.current_game_mode_detail_color = None
 

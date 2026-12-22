@@ -446,6 +446,7 @@ def test_main_single_iteration_with_game_plays_it(schafkopf, monkeypatch):
         chooser=starter,
         detail=None,
         detail_color=None,
+        partner=None,
     )
     renderer.render_game_mode_announcement.assert_called_once_with(
         game_mode_name="Sauspiel",

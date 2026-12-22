@@ -91,6 +91,8 @@ class TableState:
     active_seat: int | None = None
     current_game_mode: str | None = None
     current_game_mode_chooser_seat: int | None = None
+    # Only set if the partner is public, i.e. in a Hochzeit.
+    current_game_mode_partner_seat: int | None = None
     current_game_mode_detail: str | None = None
     current_game_mode_detail_color: Color | None = None
     choice_announcement: str | None = None

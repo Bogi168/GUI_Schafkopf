@@ -123,6 +123,7 @@ class Renderer(ABC):
         chooser: Player | None,
         detail: str | None = None,
         detail_color: Color | None = None,
+        partner: Player | None = None,
     ) -> None:
         pass
 
@@ -285,6 +286,7 @@ class ConsoleRenderer(Renderer):
         chooser: Player | None,
         detail: str | None = None,
         detail_color: Color | None = None,
+        partner: Player | None = None,
     ) -> None:
         if game_mode_name is not None:
             print(
