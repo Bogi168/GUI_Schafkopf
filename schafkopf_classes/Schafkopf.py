@@ -28,6 +28,7 @@ from card_classes.CardPowerCalculator import SauspielCardPowerCalculator
 from game_classes.game_modes.GameRegistry import GameRegistry
 from system.custom_exceptions import (
     GameNotPlayableError,
+    MatchAbandonedError,
     PlayerIsNotInPlayersListError,
 )
 from system.text import (
@@ -256,6 +257,45 @@ class Schafkopf:
             player.money = 0
         self.ask_games()
 
+    def play_hand(self) -> None:
+        """Deals the cards, lets the players choose a game and plays it."""
+
+        self.prepare_players()
+        self.prepare_cards()
+        self.renderer.render_game_mode(game_mode_name=None, chooser=None)
+        for player in self.players:
+            self.renderer.render_hand(player=player, cards=player.player_cards)
+            wants_to_play = player.ask_want_choose_game(
+                players_who_want_to_play_count=len(self.game_choosers)
+            )
+            self.renderer.render_want_to_play_decision(
+                player=player, wants_to_play=wants_to_play
+            )
+            if wants_to_play:
+                self.game_choosers.append(player)
+        game: Game | None = self.players_choose_game()
+        if game is not None:
+            self.renderer.render_game_mode(
+                game_mode_name=game.name,
+                chooser=getattr(game, "game_chooser", None),
+                detail=game.display_detail(),
+                detail_color=game.display_detail_color(),
+                partner=getattr(game, "partner", None),
+            )
+            self.renderer.render_game_mode_announcement(
+                game_mode_name=game.name,
+                chooser=getattr(game, "game_chooser", None),
+                detail=game.display_detail(),
+                detail_color=game.display_detail_color(),
+            )
+            game.play_game()
+        else:
+            self.renderer.render(message=no_game_phrase)
+        assert self.starter is not None
+        self.starter = self.get_new_starter(
+            prev_starter_index=self.players.index(self.starter)
+        )
+
     def main(self) -> None:
         self.players = self._create_players()
         self.renderer.set_players(self.players)
@@ -269,46 +309,17 @@ class Schafkopf:
             )
         )
         self.starter: Player = random.choice(self.players)
+        is_new_match = False
         while True:
-            self.prepare_players()
-            self.prepare_cards()
-            self.renderer.render_game_mode(game_mode_name=None, chooser=None)
-            for player in self.players:
-                self.renderer.render_hand(player=player, cards=player.player_cards)
-                wants_to_play = player.ask_want_choose_game(
-                    players_who_want_to_play_count=len(self.game_choosers)
-                )
-                self.renderer.render_want_to_play_decision(
-                    player=player, wants_to_play=wants_to_play
-                )
-                if wants_to_play:
-                    self.game_choosers.append(player)
-            game: Game | None = self.players_choose_game()
-            if game is not None:
-                self.renderer.render_game_mode(
-                    game_mode_name=game.name,
-                    chooser=getattr(game, "game_chooser", None),
-                    detail=game.display_detail(),
-                    detail_color=game.display_detail_color(),
-                    partner=getattr(game, "partner", None),
-                )
-                self.renderer.render_game_mode_announcement(
-                    game_mode_name=game.name,
-                    chooser=getattr(game, "game_chooser", None),
-                    detail=game.display_detail(),
-                    detail_color=game.display_detail_color(),
-                )
-                game.play_game()
-            else:
-                self.renderer.render(message=no_game_phrase)
-            assert self.starter is not None
-            self.starter = self.get_new_starter(
-                prev_starter_index=self.players.index(self.starter)
-            )
-            decision = self.renderer.ask_play_again()
+            try:
+                if is_new_match:
+                    self.start_new_match()
+                self.play_hand()
+                decision = self.renderer.ask_play_again()
+            except MatchAbandonedError:
+                decision = PlayAgainDecision.NEW_MATCH
             if decision is PlayAgainDecision.QUIT:
                 break
-            if decision is PlayAgainDecision.NEW_MATCH:
-                self.start_new_match()
+            is_new_match = decision is PlayAgainDecision.NEW_MATCH
 
         self.renderer.render_farewell(message=words_of_thanks)

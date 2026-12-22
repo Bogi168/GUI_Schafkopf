@@ -64,7 +64,7 @@ def test_every_translation_fills_in_the_same_values():
 
 @pytest.fixture
 def renderer(players, monkeypatch) -> GUIRenderer:
-    monkeypatch.setattr("system.gui.renderer.time.sleep", lambda *_args: None)
+    monkeypatch.setattr("system.gui.renderer.GUIRenderer._pause", lambda *_args: None)
     gui_renderer = GUIRenderer()
     gui_renderer.set_players(players)
     return gui_renderer
@@ -201,7 +201,7 @@ _SCREENS = {
     "hide last trick": _set(
         show_previous_round=True, previous_round_cards=[PlayedCardEntry(0, Cards().deck[0])]
     ),
-    "menu": _set(menu_open=True),
+    "menu": _set(menu_open=True, match_running=True),
     "nameless": _set(seat_names=["", "", "", ""]),
     "farewell": _set(is_farewell=True, choice_announcement=text.words_of_thanks.strip()),
     "crashed": _set(game_error="The game crashed - see the console for details."),

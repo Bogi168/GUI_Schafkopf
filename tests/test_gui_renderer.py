@@ -37,7 +37,7 @@ from system.text import (
 
 @pytest.fixture
 def renderer(players, monkeypatch) -> GUIRenderer:
-    monkeypatch.setattr("system.gui.renderer.time.sleep", lambda *_args: None)
+    monkeypatch.setattr("system.gui.renderer.GUIRenderer._pause", lambda *_args: None)
     gui_renderer = GUIRenderer()
     gui_renderer.set_players(players)
     return gui_renderer
@@ -217,7 +217,7 @@ def test_render_shoot_decision_announces_when_shooting_back(renderer, player_2):
 def test_doubling_and_shooting_leave_marks_until_the_next_shuffle(
     renderer, player_1, player_2, player_3, monkeypatch
 ):
-    monkeypatch.setattr("system.gui.renderer.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("system.gui.renderer.GUIRenderer._pause", lambda *_args: None)
     renderer._announce_choice = lambda *args, **kwargs: None
     state = renderer.state
 
@@ -584,7 +584,7 @@ def test_render_played_card_marks_bot_seat_active_then_clears(
     renderer.set_players([players[0], bot, players[2], players[3]])
     captured = []
     monkeypatch.setattr(
-        "system.gui.renderer.time.sleep",
+        "system.gui.renderer.GUIRenderer._pause",
         lambda *_args: captured.append(renderer.state.active_seat),
     )
 
@@ -599,7 +599,7 @@ def test_render_played_card_marks_bot_seat_active_then_clears(
 def test_seats_keyed_by_identity_not_name(player_1, player_3, player_4, monkeypatch):
     # The human may pick a name that collides with a bot ("Bot 1"); seats
     # must still be assigned per player object, not per name.
-    monkeypatch.setattr("system.gui.renderer.time.sleep", lambda *_args: None)
+    monkeypatch.setattr("system.gui.renderer.GUIRenderer._pause", lambda *_args: None)
     gui_renderer = GUIRenderer()
     human = player_1
     human.player_name = "Bot 1"
@@ -664,7 +664,7 @@ def test_render_played_card_slides_then_places_in_center(
     renderer.state.hand_sizes[c.BOTTOM] = 1
     captured = []
     monkeypatch.setattr(
-        "system.gui.renderer.time.sleep",
+        "system.gui.renderer.GUIRenderer._pause",
         lambda *_args: captured.append(renderer.state.sliding_card),
     )
 
@@ -708,7 +708,7 @@ def test_render_trick_winner_collects_then_clears(
     renderer.state.center_cards = list(entries)
     captured = []
     monkeypatch.setattr(
-        "system.gui.renderer.time.sleep",
+        "system.gui.renderer.GUIRenderer._pause",
         lambda *_args: captured.append(renderer.state.trick_collect),
     )
 
@@ -1254,7 +1254,7 @@ def test_render_hochzeit_card_swap_animates_between_the_partner_seats(
 ):
     snapshots = []
     monkeypatch.setattr(
-        "system.gui.renderer.time.sleep",
+        "system.gui.renderer.GUIRenderer._pause",
         lambda *_args: snapshots.append(renderer.state.swap_animation),
     )
 

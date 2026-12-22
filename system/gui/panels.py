@@ -467,12 +467,16 @@ class Panels:
     # ------------------------------------------------------------------
     def draw_menu(self, mouse_pos: tuple[int, int]) -> None:
         self.paint.veil(170)
-        rect = self._slate(440, 270, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
+        entries = [("Resume", "resume"), ("Quit", "quit")]
+        if self.state.match_running:
+            entries.insert(1, ("New match", "new_match"))
+        height = 142 + len(entries) * 64
+        rect = self._slate(440, height, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
         self.paint.text(
             self._t("Menu"), self.fonts.title, c.CHALK, (rect.left + 40, rect.top + 56), "midleft"
         )
         self._language_buttons((rect.right - 40, rect.top + 35), mouse_pos)
-        for index, (label, value) in enumerate((("Resume", "resume"), ("Quit", "quit"))):
+        for index, (label, value) in enumerate(entries):
             button = Button(
                 rect=pygame.Rect(rect.left + 40, rect.top + 104 + index * 64, 360, 50),
                 label=self._t(label),

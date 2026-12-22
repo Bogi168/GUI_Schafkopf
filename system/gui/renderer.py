@@ -32,6 +32,7 @@ from system.gui.state import (
     TrickCollectAnimation,
 )
 from system.gui.table_view import TableView
+from system.custom_exceptions import MatchAbandonedError
 from system.settings import load_language, save_language
 from system.text import (
     prompt_ask_for_hochzeit,
@@ -117,6 +118,9 @@ class GUIRenderer(Renderer):
 
         self._input_event = threading.Event()
         self._input_result: Any = None
+        # Set by the menu; the game thread notices it at its next pause or
+        # question.
+        self._match_abandoned = threading.Event()
 
         self._should_quit = False
 
@@ -137,6 +141,7 @@ class GUIRenderer(Renderer):
             traceback.print_exc()
             with self.lock:
                 self.state.game_error = "The game crashed - see the console for details."
+                self.state.match_running = False
             self._input_event.set()
 
     def _main_loop(self) -> None:
@@ -201,6 +206,34 @@ class GUIRenderer(Renderer):
             self._window = pygame.display.set_mode(self._windowed_size, pygame.RESIZABLE)
 
     # ------------------------------------------------------------------
+    # abandoning a match
+    # ------------------------------------------------------------------
+    def _abandon_match(self) -> None:
+        """Called on the main thread; wakes the game thread if it is waiting."""
+
+        with self.lock:
+            if not self.state.match_running:
+                return
+            self._match_abandoned.set()
+            self._input_event.set()
+
+    def _leave_abandoned_match(self) -> None:
+        """Ends the running match by an exception if the player asked for it."""
+
+        with self.lock:
+            if not self._match_abandoned.is_set():
+                return
+            self._match_abandoned.clear()
+            self.state.clear_table()
+        raise MatchAbandonedError
+
+    def _pause(self, seconds: float) -> None:
+        """Gives the player time to watch, but no longer than they want to."""
+
+        self._match_abandoned.wait(seconds)
+        self._leave_abandoned_match()
+
+    # ------------------------------------------------------------------
     # seat assignment
     # ------------------------------------------------------------------
     def set_players(self, players: list[Player]) -> None:
@@ -234,7 +267,7 @@ class GUIRenderer(Renderer):
                 # the game-choosing process is over, hide its lamps.
                 self.state.game_choice_lamps = {}
         if message:
-            time.sleep(0.6)
+            self._pause(0.6)
 
     def render_farewell(self, message: str) -> None:
         with self.lock:
@@ -242,19 +275,23 @@ class GUIRenderer(Renderer):
             self.state.choice_announcement_detail = None
             self.state.choice_announcement_detail_color = None
             self.state.is_farewell = True
-        time.sleep(_FAREWELL_DELAY)
+            # Too late for a new match.
+            self.state.match_running = False
+            self._match_abandoned.clear()
+        self._pause(_FAREWELL_DELAY)
         with self.lock:
             self._should_quit = True
 
     def render_shuffle_cards(self) -> None:
         with self.lock:
+            self.state.match_running = True
             self.state.hand_sizes = [0, 0, 0, 0]
             self.state.human_hand = []
             self.state.doubler_seats.clear()
             self.state.shooter_seats.clear()
             self.state.shuffle_start_time = time.time()
             self.state.shuffle_duration = _SHUFFLE_DURATION
-        time.sleep(_SHUFFLE_DURATION)
+        self._pause(_SHUFFLE_DURATION)
         with self.lock:
             self.state.shuffle_start_time = None
 
@@ -266,7 +303,7 @@ class GUIRenderer(Renderer):
                     self.state.dealing_card = DealAnimation(
                         seat=seat, start_time=time.time(), duration=_DEAL_CARD_DURATION
                     )
-                time.sleep(_DEAL_CARD_DURATION)
+                self._pause(_DEAL_CARD_DURATION)
                 with self.lock:
                     self.state.hand_sizes[seat] += 1
                     self.state.dealing_card = None
@@ -298,7 +335,7 @@ class GUIRenderer(Renderer):
             # shows whose turn it is before the card drops.
             with self.lock:
                 self.state.active_seat = seat
-            time.sleep(random.uniform(0.5, 1.0))
+            self._pause(random.uniform(0.5, 1.0))
         with self.lock:
             # The card leaves the hand now and slides toward the center; it
             # joins center_cards only once the slide finishes.
@@ -309,7 +346,7 @@ class GUIRenderer(Renderer):
             self.state.sliding_card = CardSlideAnimation(
                 seat=seat, card=card, start_time=time.time(), duration=_PLAY_SLIDE_DURATION
             )
-        time.sleep(_PLAY_SLIDE_DURATION)
+        self._pause(_PLAY_SLIDE_DURATION)
         with self.lock:
             self.state.center_cards.append(PlayedCardEntry(seat=seat, card=card))
             self.state.sliding_card = None
@@ -318,7 +355,7 @@ class GUIRenderer(Renderer):
         seat = self._ensure_seat(winner)
         with self.lock:
             self.state.trick_winner_seat = seat
-        time.sleep(_TRICK_WINNER_HIGHLIGHT)
+        self._pause(_TRICK_WINNER_HIGHLIGHT)
         # Sweep the trick's cards into the winner's pile before clearing.
         with self.lock:
             self.state.trick_collect = TrickCollectAnimation(
@@ -326,7 +363,7 @@ class GUIRenderer(Renderer):
                 start_time=time.time(),
                 duration=_TRICK_COLLECT_DURATION,
             )
-        time.sleep(_TRICK_COLLECT_DURATION)
+        self._pause(_TRICK_COLLECT_DURATION)
         with self.lock:
             self.state.previous_round_cards = list(self.state.center_cards)
             self.state.center_cards.clear()
@@ -449,7 +486,7 @@ class GUIRenderer(Renderer):
                 start_time=time.time(),
                 duration=_SWAP_CARD_DURATION,
             )
-        time.sleep(_SWAP_CARD_DURATION)
+        self._pause(_SWAP_CARD_DURATION)
         with self.lock:
             self.state.swap_animation = None
 
@@ -484,7 +521,7 @@ class GUIRenderer(Renderer):
             self.state.choice_announcement = message
             self.state.choice_announcement_detail = detail
             self.state.choice_announcement_detail_color = detail_color
-        time.sleep(_CHOICE_ANNOUNCEMENT_DELAY)
+        self._pause(_CHOICE_ANNOUNCEMENT_DELAY)
         with self.lock:
             self.state.choice_announcement = None
             self.state.choice_announcement_detail = None
@@ -522,6 +559,7 @@ class GUIRenderer(Renderer):
         self, games: list[type[Game]], barred: frozenset[type[Game]]
     ) -> frozenset[type[Game]]:
         with self.lock:
+            self.state.match_running = False
             self.state.settings_games = list(games)
             self.state.settings_barred_games = set(barred)
         return self._request(kind="games")
@@ -619,7 +657,10 @@ class GUIRenderer(Renderer):
             self.table_view.reset_text_input()
         with self.lock:
             self.state.pending = request
+        # Only after the event was cleared, or a wish to leave could get lost.
+        self._leave_abandoned_match()
         self._input_event.wait()
+        self._leave_abandoned_match()
         return self._input_result
 
     def _submit(self, value: Any) -> None:
@@ -650,6 +691,8 @@ class GUIRenderer(Renderer):
                     if button.value == "quit":
                         with self.lock:
                             self._should_quit = True
+                    elif button.value == "new_match":
+                        self._abandon_match()
                     with self.lock:
                         self.state.menu_open = False
                     return

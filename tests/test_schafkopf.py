@@ -18,6 +18,7 @@ from game_classes.game_modes.SoloTout import SoloTout
 from game_classes.game_modes.Ramsch import Ramsch
 from system.custom_exceptions import (
     GameNotPlayableError,
+    MatchAbandonedError,
     PlayerIsNotInPlayersListError,
 )
 from system.text import words_of_thanks, no_game_phrase
@@ -540,6 +541,31 @@ def test_main_resets_money_only_on_new_match(
 
     assert schafkopf.renderer.ask_play_again.call_count == 2
     assert [player.money for player in schafkopf.players] == [expected_money] * 4
+
+
+def test_an_abandoned_match_is_followed_by_a_new_one(schafkopf, monkeypatch):
+    renderer = schafkopf.renderer
+    renderer.ask_play_again.return_value = PlayAgainDecision.QUIT
+    renderer.ask_prices.side_effect = None
+    renderer.ask_prices.return_value = (10, 20, 30, None)
+    monkeypatch.setattr(schafkopf, "_create_players", lambda: schafkopf.players)
+    hands = []
+
+    def play_hand():
+        hands.append([player.money for player in schafkopf.players])
+        if len(hands) < 3:
+            for player in schafkopf.players:
+                player.money = 50
+            raise MatchAbandonedError
+
+    monkeypatch.setattr(schafkopf, "play_hand", play_hand)
+
+    schafkopf.main()
+
+    assert hands == [[0] * 4] * 3
+    # Before the first match and before each new one.
+    assert renderer.ask_barred_games.call_count == 3
+    assert renderer.ask_prices.call_count == 1
 
 
 # ---------------------------------------------------------------------------

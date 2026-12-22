@@ -7,7 +7,7 @@ GUIRenderer.lock.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any
 
 from system.translations import DEFAULT_LANGUAGE, Language, translate
@@ -77,6 +77,10 @@ class PendingRequest:
     is_swap: bool = False
 
 
+# What stays when a match is abandoned: the rest belongs to the hand.
+_KEPT_FOR_A_NEW_MATCH = ("language", "seat_names", "seat_players")
+
+
 @dataclass
 class TableState:
     """The full state of the table as the GUI should render it.
@@ -117,7 +121,9 @@ class TableState:
     shooter_seats: set[int] = field(default_factory=set)
     game_result: GameResult | None = None
     pending: PendingRequest | None = None
-    # Whether the in-game menu overlay (Resume / Quit) is open.
+    # Whether hands are being played, so that there is a match to abandon.
+    match_running: bool = False
+    # Whether the in-game menu overlay is open.
     menu_open: bool = False
     # Working stake values while the pre-game settings screen is shown,
     # keyed by label ("Base"/"Call"/"Alone"); None when not on that screen.
@@ -142,6 +148,14 @@ class TableState:
     trick_collect: TrickCollectAnimation | None = None
     # Set by GUIRenderer._run_game if the game-logic thread crashes.
     game_error: str | None = None
+
+    def clear_table(self) -> None:
+        """Forgets everything about the abandoned match."""
+
+        empty = TableState()
+        for state_field in fields(self):
+            if state_field.name not in _KEPT_FOR_A_NEW_MATCH:
+                setattr(self, state_field.name, getattr(empty, state_field.name))
 
     def translate(self, text: str) -> str:
         return translate(text, self.language)
