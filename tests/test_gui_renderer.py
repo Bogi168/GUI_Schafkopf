@@ -184,6 +184,42 @@ def test_render_shoot_decision_announces_when_shooting_back(renderer, player_2):
     assert calls == [(("Testplayer 2 shoots back!",), {})]
 
 
+def test_doubling_and_shooting_leave_marks_until_the_next_shuffle(
+    renderer, player_1, player_2, player_3, monkeypatch
+):
+    monkeypatch.setattr("system.gui.renderer.time.sleep", lambda seconds: None)
+    renderer._announce_choice = lambda *args, **kwargs: None
+    state = renderer.state
+
+    renderer.render_double_game_value_decision(player=player_1, doubles=True)
+    renderer.render_double_game_value_decision(player=player_2, doubles=False)
+    renderer.render_shoot_decision(player=player_2, shoots=True)
+    renderer.render_shoot_decision(player=player_3, shoots=False, is_shoot_back=True)
+    renderer.render_shoot_decision(player=player_1, shoots=True, is_shoot_back=True)
+
+    assert state.doubler_seats == {c.BOTTOM}
+    assert state.shooter_seats == {c.BOTTOM, c.LEFT}
+
+    # They outlast the choice of a game, but not the hand.
+    renderer.render_game_mode(game_mode_name="Solo", chooser=player_1)
+    assert state.doubler_seats and state.shooter_seats
+    renderer.render_shuffle_cards()
+    assert not state.doubler_seats and not state.shooter_seats
+
+
+@pytest.mark.parametrize("seat", [c.BOTTOM, c.LEFT, c.TOP, c.RIGHT])
+@pytest.mark.parametrize("marks", ["doubler_seats", "shooter_seats"])
+def test_marks_are_drawn_for_every_seat(renderer, seat, marks):
+    def picture():
+        renderer.table_view.draw((0, 0))
+        return pygame.image.tobytes(renderer.canvas, "RGB")
+
+    without_mark = picture()
+    getattr(renderer.state, marks).add(seat)
+
+    assert picture() != without_mark
+
+
 def test_render_shoot_decision_silent_when_not_shooting(renderer, player_2):
     calls = []
     renderer._announce_choice = lambda *args, **kwargs: calls.append((args, kwargs))

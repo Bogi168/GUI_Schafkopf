@@ -102,6 +102,10 @@ class TableState:
     # whether to choose the game: "pending" | "yes" | "no". Only populated
     # for bot seats, and only during the choosing process.
     game_choice_lamps: dict[int, str] = field(default_factory=dict)
+    # Seats that doubled the game value or shot (back) this hand. Their marks
+    # stay on the table until the cards are shuffled again.
+    doubler_seats: set[int] = field(default_factory=set)
+    shooter_seats: set[int] = field(default_factory=set)
     game_result: GameResult | None = None
     pending: PendingRequest | None = None
     # Whether the in-game menu overlay (Resume / Quit) is open.

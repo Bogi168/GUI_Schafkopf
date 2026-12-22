@@ -63,6 +63,10 @@ SEAT_NAME_POS = {
     TOP: (TABLE_CENTER_X + 64, 44),
     RIGHT: (908, 372),
 }
+# Round marks on the rim of a coaster, relative to its center
+LAMP_OFFSET = (36, -36)
+DOUBLE_MARK_OFFSET = (-36, -36)
+SHOT_MARK_OFFSET = (-36, 36)
 SEAT_HAND_CENTER = {LEFT: (170, 300), TOP: (TABLE_CENTER_X, 148), RIGHT: (830, 300)}
 
 # The slate on the right: current game, balances and the two buttons
@@ -102,6 +106,9 @@ LAMP_COLORS = {
     "no": (184, 48, 40),
 }
 
+DOUBLE_MARK_COLOR = (226, 170, 44)
+SHOT_MARK_COLOR = (58, 48, 60)
+
 SUIT_COLORS: dict[Color, tuple[int, int, int]] = {
     Color.EICHEL: (122, 74, 30),
     Color.GRUEN: (34, 104, 52),
@@ -132,3 +139,4 @@ class Fonts:
         self.button = _font(bold, 21)
         self.body = _font(regular, 21)
         self.small = _font(regular, 18)
+        self.mark = _font(bold, 18)

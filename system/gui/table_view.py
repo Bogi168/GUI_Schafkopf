@@ -181,7 +181,14 @@ class TableView:
 
         anchor = "midleft" if seat == c.TOP else "center"
         self.paint.text(name, self.fonts.name, c.CHALK, c.SEAT_NAME_POS[seat], anchor)
-        self._draw_lamp(seat, (center[0] + 36, center[1] - 36))
+        x, y = center
+        self._draw_lamp(seat, (x + c.LAMP_OFFSET[0], y + c.LAMP_OFFSET[1]))
+        if seat in self.state.doubler_seats:
+            dx, dy = c.DOUBLE_MARK_OFFSET
+            self._draw_double_mark((x + dx, y + dy))
+        if seat in self.state.shooter_seats:
+            dx, dy = c.SHOT_MARK_OFFSET
+            self._draw_shot_mark((x + dx, y + dy))
 
     def _draw_lamp(self, seat: int, center: tuple[int, int]) -> None:
         """Whether a bot wants to play: dots while undecided, then a tick or a cross."""
@@ -190,8 +197,7 @@ class TableView:
         if lamp is None:
             return
         x, y = center
-        self.paint.circle(c.CARD_FACE, center, 15)
-        self.paint.circle(c.LAMP_COLORS[lamp], center, 13)
+        self._draw_mark_disc(center, c.LAMP_COLORS[lamp])
         if lamp == "pending":
             for offset in (-6, 0, 6):
                 self.paint.circle(c.WHITE, (x + offset, y), 2)
@@ -201,15 +207,42 @@ class TableView:
             self.paint.lines(c.WHITE, [(x - 5, y - 5), (x + 5, y + 5)], 3)
             self.paint.lines(c.WHITE, [(x - 5, y + 5), (x + 5, y - 5)], 3)
 
+    def _draw_mark_disc(self, center: tuple[int, int], color: tuple[int, int, int]) -> None:
+        self.paint.circle(c.CARD_FACE, center, 15)
+        self.paint.circle(color, center, 13)
+
+    def _draw_double_mark(self, center: tuple[int, int]) -> None:
+        """This player doubled the game value."""
+
+        self._draw_mark_disc(center, c.DOUBLE_MARK_COLOR)
+        self.paint.text("×2", self.fonts.mark, c.TEXT_DARK, center)
+
+    def _draw_shot_mark(self, center: tuple[int, int]) -> None:
+        """Crosshairs: this player shot, or shot back."""
+
+        x, y = center
+        self._draw_mark_disc(center, c.SHOT_MARK_COLOR)
+        self.paint.circle(c.WHITE, center, 7, width=2)
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            self.paint.lines(
+                c.WHITE, [(x + 4 * dx, y + 4 * dy), (x + 10 * dx, y + 10 * dy)], 2
+            )
+
     def _draw_human_seat(self, mouse_pos: tuple[int, int]) -> None:
         name = fit_text(self.state.seat_names[c.BOTTOM] or "You", self.fonts.name, 220)
         x, y = c.SEAT_NAME_POS[c.BOTTOM]
         highlight = self._seat_highlight(c.BOTTOM)
+        width = text_width(name, self.fonts.name)
         if highlight is not None:
-            width = text_width(name, self.fonts.name)
             self.paint.rect(highlight, pygame.Rect(x, y - 16, width + 24, 32), radius=16)
         color = c.CHALK if highlight is None else c.TEXT_DARK
         self.paint.text(name, self.fonts.name, color, (x + 12, y), "midleft")
+        mark_x = x + width + 46
+        if c.BOTTOM in self.state.doubler_seats:
+            self._draw_double_mark((mark_x, y))
+            mark_x += 36
+        if c.BOTTOM in self.state.shooter_seats:
+            self._draw_shot_mark((mark_x, y))
 
         cards = self.state.human_hand
         rects = self._hand_card_rects(len(cards))

@@ -240,6 +240,8 @@ class GUIRenderer(Renderer):
         with self.lock:
             self.state.hand_sizes = [0, 0, 0, 0]
             self.state.human_hand = []
+            self.state.doubler_seats.clear()
+            self.state.shooter_seats.clear()
             self.state.shuffle_start_time = time.time()
             self.state.shuffle_duration = _SHUFFLE_DURATION
         time.sleep(_SHUFFLE_DURATION)
@@ -381,6 +383,9 @@ class GUIRenderer(Renderer):
 
     def render_double_game_value_decision(self, player: Player, doubles: bool) -> None:
         if doubles:
+            seat = self._ensure_seat(player)
+            with self.lock:
+                self.state.doubler_seats.add(seat)
             self._announce_choice(
                 tell_player_doubles_game_value(player_name=player.player_name)
             )
@@ -389,6 +394,9 @@ class GUIRenderer(Renderer):
         self, player: Player, shoots: bool, is_shoot_back: bool = False
     ) -> None:
         if shoots:
+            seat = self._ensure_seat(player)
+            with self.lock:
+                self.state.shooter_seats.add(seat)
             self._announce_choice(
                 tell_player_shoots(
                     player_name=player.player_name, is_shoot_back=is_shoot_back
