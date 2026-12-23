@@ -70,14 +70,19 @@ def main() -> None:
     screenshots.mkdir(parents=True, exist_ok=True)
     phone = Phone(screenshots)
     adb("install", "-r", apk)
+    # Android explains the full screen once, right above the name.
+    shell("settings put secure immersive_mode_confirmations confirmed")
     adb("logcat", "-c")
     try:
         phone.start(1)
         phone.picture("start")
         time.sleep(20)
         phone.picture("name")
-        shell("input text Reserl")
-        time.sleep(2)
+        # On the keyboard of the emulator; its keys are given in pixels.
+        for x, y in ((947, 672), (675, 672), (540, 791), (675, 672), (947, 672), (2440, 791)):
+            shell(f"input tap {x} {y}")
+            time.sleep(0.3)
+        time.sleep(1)
         phone.picture("name_written")
         phone.tap(760, 196)
         phone.picture("games")
@@ -123,9 +128,10 @@ def main() -> None:
     finally:
         log = adb("logcat", "-d", check=False)
         (screenshots / "logcat.txt").write_bytes(log)
-        words = (" python  :", "AndroidRuntime", " DEBUG ", " SDL ", "libc  ")
-        lines = log.decode(errors="replace").splitlines()
-        print("\n".join([line for line in lines if any(w in line for w in words)][-300:]))
+        words = (" python  :", "AndroidRuntime", " DEBUG ", " SDL ")
+        for line in log.decode(errors="replace").splitlines():
+            if any(word in line for word in words) and "extracting" not in line:
+                print(line)
 
 
 if __name__ == "__main__":

@@ -16,6 +16,11 @@ python3 -m system.run
 python3 -m system.run --console
 ```
 
+**Show the phone layout on the computer:**
+```bash
+python3 -m system.run --phone
+```
+
 **Run all tests:**
 ```bash
 python3 -m pytest tests/
@@ -119,6 +124,15 @@ Two implementations exist:
 - Quitting always goes through `_show_farewell`, from the menu as well as after a hand. The game thread then stops at its next `_pause` or `_request`, so that the saved match stays where the player left it.
 - Visual concept: an oak inn table where everything written sits on a chalk slate. `constants.py` holds layout, palette and the bundled Grenze fonts (`assets/fonts/`, OFL); `images.py` loads artwork and builds the cached wood/slate textures; `cards.py` draws the deck; `widgets.py` has `Button`/`TextInput`.
 - `table_view.py` draws seats, hand, trick, animations and the side slate (current game, balances, buttons); `panels.py` draws all dialogs. Dialogs asked during a hand must leave the player's own cards visible.
+
+#### Phone layout and Android app
+
+- `constants.IS_PHONE` chooses the layout once, at import: on Android, or with the variable `SCHAFKOPF_PHONE` that `--phone` sets. The block `if IS_PHONE:` in `constants.py` replaces the positions of the desktop layout (1280 × 600 instead of 1280 × 800 units), so a new position belongs into both. `IS_ANDROID` is only for what a computer can't do.
+- `tests/test_phone.py` starts itself, `test_gui_panels.py` and `test_translations.py` again in the phone layout. Every dialog needs room there, too: questions end above `HAND_TOP`, and names are written in the upper 42 % because the keyboard covers the rest.
+- On a phone a tap counts when the finger lets go (`_CLICK_EVENT`), nothing is highlighted without a finger (`_pointer_position`), text comes from `TEXTINPUT` instead of `KEYDOWN`, and "Back" is `K_AC_BACK`. Texts say "tap" instead of "click".
+- On Android the canvas is a part of the window (`_open_android_window`), so `Painter.background` and `Painter.veil` cover the margins as well; don't fill the canvas directly.
+- `android/build_apk.sh` builds the app with python-for-android, normally on GitHub (`.github/workflows/android.yml`), which then plays a hand in an emulator with `android/emulator_test.py`. That script taps on fixed positions, so moving buttons in the phone layout means changing it. App and screenshots end up in the draft release `android-app`; `android/sign_apk.py` signs the app with `android/schafkopf-key.pem`, which is ignored by git and must never be committed or replaced.
+- The number of commits is the version of the app: Android refuses to install an older one over a newer one.
 
 ### Continuing a match after a restart
 

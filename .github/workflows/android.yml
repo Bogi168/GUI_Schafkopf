@@ -36,7 +36,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.local/share/python-for-android
-          key: p4a-${{ hashFiles('android/build_apk.sh', 'android/requirements.txt', 'android/recipes/**') }}
+          key: p4a-${{ hashFiles('android/versions.sh', 'android/requirements.txt', 'android/recipes/**') }}
       - name: Install the build tools
         run: |
           sudo apt-get update -qq
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: schafkopf-unsigned-apk
-          path: build/android/schafkopf-unsigned.apk
+          path: build/android/*.apk
       # Only those who may write to this repository can see a draft.
       - name: Put the app into the draft of a release
         run: |
@@ -76,11 +76,13 @@ jobs:
           name: schafkopf-unsigned-apk
       - name: Sign the app with a throwaway key
         run: |
+          pip install -q "cryptography>=42"
           tools=$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
-          keytool -genkeypair -keystore test.keystore -storepass android -alias test \
-            -keyalg RSA -dname CN=Test
-          "$tools/zipalign" -p 4 schafkopf-unsigned.apk schafkopf-test.apk
-          "$tools/apksigner" sign --ks test.keystore --ks-pass pass:android schafkopf-test.apk
+          for app in schafkopf schafkopf-test; do
+            python3 android/sign_apk.py $app-unsigned.apk $app.apk --key throwaway.pem --new-key
+            "$tools/apksigner" verify -v --print-certs --min-sdk-version 26 $app.apk
+            "$tools/zipalign" -c -p 4 $app.apk
+          done
       - name: Start an emulator the size of a POCO X7 Pro
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \

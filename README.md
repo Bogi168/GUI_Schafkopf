@@ -57,6 +57,23 @@ python3 -m system.run
 python3 -m system.run --console
 ```
 
+## Android app
+
+GitHub builds the app after every push to `main` and tries it in an emulator
+(`.github/workflows/android.yml`). The app has a layout of its own for the wide,
+low screen of a phone; `python3 -m system.run --phone` shows it on a computer.
+
+The build is unsigned, and Android only installs signed apps. An update has to be
+signed with the same key as the installed app, or Android refuses it:
+
+```bash
+gh release download android-app --pattern schafkopf-unsigned.apk --clobber
+python3 android/sign_apk.py schafkopf-unsigned.apk Schafkopf.apk
+```
+
+The key `android/schafkopf-key.pem` is not in the repository. Whoever loses it has
+to uninstall the app before installing a new one, and loses the saved match.
+
 ## Tests
 
 ```bash
@@ -66,6 +83,7 @@ python3 -m pytest tests/
 ## Project layout
 
 ```
+android/            Everything that is only needed for the Android app
 benchmarks/         Measures how strong the bots play
 card_classes/       Cards, deck, card power calculators
 game_classes/       Game (ABC), game modes, rounds, teams, runners

@@ -19,6 +19,10 @@ ENV/
 .coverage
 htmlcov/
 
+# Android app: the key must stay secret
+*.pem
+*.apk
+
 # IDEs
 .vscode/
 .idea/

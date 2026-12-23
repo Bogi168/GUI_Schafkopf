@@ -5,9 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-PYTHON_VERSION=3.13.11
-ANDROID_API=35
-OLDEST_ANDROID_API=26
+source android/versions.sh
 # Android only installs an update with a higher number over an existing app.
 BUILD_NUMBER=$(git rev-list --count HEAD)
 
@@ -45,5 +43,11 @@ p4a apk \
     --presplash "$images/start_picture.png" --presplash-color "#2D1B11" \
     --no-optimize-python \
     --release
-mv ./*.apk schafkopf-unsigned.apk
-ls -l "$PWD/schafkopf-unsigned.apk"
+# The emulator needs the version for PC processors, a phone does not.
+mv ./*.apk schafkopf-test-unsigned.apk
+cp schafkopf-test-unsigned.apk smaller.apk
+zip -q -d smaller.apk "lib/x86_64/*"
+"$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/zipalign" \
+    -p 4 smaller.apk schafkopf-unsigned.apk
+rm smaller.apk
+ls -l "$PWD"/*.apk
