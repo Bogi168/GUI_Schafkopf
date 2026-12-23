@@ -52,15 +52,16 @@ class Phone:
             raise SystemExit("The app is not running any more")
 
 
-def play_a_hand(phone: Phone) -> None:
-    """Says no to everything and taps on card after card until none is left."""
+def play(phone: Phone) -> None:
+    """Says no to everything and taps on card after card. That is enough for a
+    whole hand; the button for the next one lies where the cards were."""
 
-    for turn in range(14):
+    for turn in range(40):
         phone.tap(550, 226, 0.3)
         for x in range(82, 930, 58):
             phone.tap(x, 510, 0)
         time.sleep(2)
-        if turn % 3 == 0:
+        if turn % 4 == 0:
             phone.picture(f"turn_{turn}")
         phone.assert_running()
 
@@ -103,9 +104,9 @@ def main() -> None:
         phone.picture("back_in_game")
         phone.assert_running()
 
-        play_a_hand(phone)
+        play(phone)
         time.sleep(8)
-        phone.picture("after_hand")
+        phone.picture("after_playing")
 
         shell(f"am force-stop {PACKAGE}")
         phone.start(12)
