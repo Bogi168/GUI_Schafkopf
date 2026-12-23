@@ -11,7 +11,11 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write # for the draft of a release
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
 
 jobs:
   build:
@@ -54,6 +58,12 @@ jobs:
         with:
           name: schafkopf-unsigned-apk
           path: build/android/schafkopf-unsigned.apk
+      # Only those who may write to this repository can see a draft.
+      - name: Put the app into the draft of a release
+        run: |
+          gh release view android-app > /dev/null 2>&1 || gh release create android-app --draft \
+            --title "Android app" --notes "The latest build, unsigned, and pictures of its test."
+          gh release upload android-app build/android/schafkopf-unsigned.apk --clobber
 
   emulator:
     needs: build
@@ -104,3 +114,8 @@ jobs:
           path: |
             screenshots
             emulator.log
+      - name: Put the pictures into the draft of the release
+        if: always()
+        run: |
+          zip -qr screenshots.zip screenshots emulator.log
+          gh release upload android-app screenshots.zip --clobber
