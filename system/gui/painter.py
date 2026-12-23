@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Callable
 
 import pygame
 
@@ -28,6 +29,13 @@ def _shadow(width: int, height: int, angle: int) -> pygame.Surface:
     pygame.draw.rect(small, (0, 0, 0, 105), inner, border_radius=3)
     shadow = pygame.transform.smoothscale(small, ((width + 32) * S, (height + 32) * S))
     return pygame.transform.rotozoom(shadow, angle, 1) if angle else shadow
+
+
+@lru_cache(maxsize=4)
+def _veil(size: tuple[int, int], alpha: int) -> pygame.Surface:
+    veil = pygame.Surface(size, pygame.SRCALPHA)
+    veil.fill((*c.OAK_DARK, alpha))
+    return veil
 
 
 class Painter:
@@ -67,12 +75,24 @@ class Painter:
     def shadow(self, rect: pygame.Rect, angle: int = 0) -> None:
         self.image(_shadow(rect.width, rect.height, angle), (rect.centerx, rect.centery + 4))
 
+    @property
+    def _whole_surface(self) -> pygame.Surface:
+        """The canvas together with the margins around it, if it is a part of
+        the window as on a phone."""
+
+        return self.surface.get_abs_parent()
+
+    def background(self, texture: Callable[[int, int], pygame.Surface]) -> None:
+        """Covers everything with a texture made for the given size in pixels."""
+
+        whole = self._whole_surface
+        whole.blit(texture(*whole.get_size()), (0, 0))
+
     def veil(self, alpha: int) -> None:
         """Darkens everything drawn so far."""
 
-        overlay = pygame.Surface(self.surface.get_size(), pygame.SRCALPHA)
-        overlay.fill((*c.OAK_DARK, alpha))
-        self.surface.blit(overlay, (0, 0))
+        whole = self._whole_surface
+        whole.blit(_veil(whole.get_size(), alpha), (0, 0))
 
     def text(
         self, text: str, font: pygame.font.Font, color: RGB, pos: Point, anchor: str = "center"

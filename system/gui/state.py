@@ -155,6 +155,18 @@ class TableState:
     # Set by GUIRenderer._run_game if the game-logic thread crashes.
     game_error: str | None = None
 
+    @property
+    def is_animated(self) -> bool:
+        """Whether something is moving on the table."""
+
+        return (
+            self.shuffle_start_time is not None
+            or self.dealing_card is not None
+            or self.swap_animation is not None
+            or self.sliding_card is not None
+            or self.trick_collect is not None
+        )
+
     def clear_table(self) -> None:
         """Forgets everything about the abandoned match."""
 

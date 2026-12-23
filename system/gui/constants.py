@@ -14,9 +14,17 @@ import pygame
 
 from card_classes.Cards import Color
 
+# A phone has a wide, low screen that is tapped instead of clicked, so it gets
+# a layout of its own. `python3 -m system.run --phone` shows it on a computer.
+PHONE_VARIABLE = "SCHAFKOPF_PHONE"
+IS_ANDROID = "ANDROID_ARGUMENT" in os.environ
+IS_PHONE = IS_ANDROID or PHONE_VARIABLE in os.environ
+
 WINDOW_WIDTH = 1280
-WINDOW_HEIGHT = 800
+WINDOW_HEIGHT = 600 if IS_PHONE else 800
 FPS = 60
+# Enough for a blinking cursor; a phone saves its battery while nothing moves.
+IDLE_FPS = 20 if IS_PHONE else FPS
 
 # The canvas is drawn at twice its logical size and scaled down to the
 # window, which smooths all edges and keeps large windows sharp.
@@ -76,6 +84,71 @@ MENU_BUTTON_RECT = pygame.Rect(1032, 712, 204, 46)
 # Top right corner of the pages before the match and of the menu
 LANGUAGE_BUTTON_SIZE = (96, 42)
 LANGUAGE_BUTTONS_TOPRIGHT = (1236, 24)
+EDIT_NAME_BUTTON_SIZE = 32
+
+# The pages before the match: four Ober and the title above a slate
+SETUP_CARDS_CENTER = (WINDOW_WIDTH // 2, 156)
+SETUP_CARDS_STEP = 104
+SETUP_TITLE_POS = (WINDOW_WIDTH // 2, 324)
+SETUP_TITLE_SIZE = 132
+SETUP_CONTINUE_CENTER = (WINDOW_WIDTH // 2, 560)
+SETUP_NAME_CENTER = (WINDOW_WIDTH // 2, 560)
+SETUP_GAMES_CENTER = (WINDOW_WIDTH // 2, 592)
+SETUP_PRICES_CENTER = (WINDOW_WIDTH // 2, 611)
+
+# Slates during the match
+QUESTION_CENTER = CENTER
+NAME_EDITOR_CENTER = (WINDOW_WIDTH // 2, WINDOW_HEIGHT // 2)
+RESULT_CENTER = (TABLE_CENTER_X, 400)
+# Where the rows of the result start, and the height of a team, of a line of
+# the price, of a player and of the buttons below
+RESULT_TOP = 112
+RESULT_TEAM_ROW = 34
+RESULT_PRICE_ROW = 30
+RESULT_PLAYER_ROW = 44
+RESULT_BOTTOM = 98
+
+if IS_PHONE:
+    CENTER = (TABLE_CENTER_X, 262)
+    HAND_TOP = 426
+    HAND_ILLEGAL_DROP = 8
+    CENTER_CARD_OFFSETS = {
+        BOTTOM: (0, 52),
+        LEFT: (-104, 0),
+        TOP: (0, -52),
+        RIGHT: (104, 0),
+    }
+    # The bot at the top holds its cards to the side, out of the trick's way.
+    SEAT_AVATAR_POS = {LEFT: (92, 228), TOP: (438, 53), RIGHT: (908, 228)}
+    SEAT_FAN_DIRECTION = {LEFT: 0, TOP: 0, RIGHT: 180}
+    SEAT_NAME_POS = {BOTTOM: (30, 402), LEFT: (92, 300), TOP: (572, 53), RIGHT: (908, 300)}
+    SEAT_HAND_CENTER = {LEFT: (170, 228), TOP: (516, 53), RIGHT: (830, 228)}
+
+    SLATE_RECT = pygame.Rect(1008, 20, 252, 560)
+    PREVIOUS_ROUND_BUTTON_RECT = pygame.Rect(1032, 446, 204, 50)
+    MENU_BUTTON_RECT = pygame.Rect(1032, 508, 204, 50)
+    EDIT_NAME_BUTTON_SIZE = 46
+
+    # Side by side instead of one above the other.
+    SETUP_CARDS_CENTER = (228, 210)
+    SETUP_CARDS_STEP = 78
+    SETUP_TITLE_POS = (228, 384)
+    SETUP_TITLE_SIZE = 108
+    SETUP_CONTINUE_CENTER = (840, 290)
+    # Names are written at the top: the keyboard covers the lower half.
+    SETUP_NAME_CENTER = (760, 133)
+    NAME_EDITOR_CENTER = (WINDOW_WIDTH // 2, 137)
+    SETUP_GAMES_CENTER = (840, 284)
+    SETUP_PRICES_CENTER = (840, 284)
+
+    # A question must not reach down to the cards of the player.
+    QUESTION_CENTER = (TABLE_CENTER_X, 194)
+    RESULT_CENTER = (TABLE_CENTER_X, WINDOW_HEIGHT // 2)
+    RESULT_TOP = 104
+    RESULT_TEAM_ROW = 30
+    RESULT_PRICE_ROW = 27
+    RESULT_PLAYER_ROW = 42
+    RESULT_BOTTOM = 90
 
 # Stakes on the pre-game screen: (label, step, what the stake is for)
 STAKE_FIELDS = (
@@ -139,7 +212,7 @@ class Fonts:
 
     def __init__(self) -> None:
         gothic, bold, regular = "GrenzeGotisch-SemiBold", "Grenze-SemiBold", "Grenze-Regular"
-        self.hero = _font(gothic, 132)
+        self.hero = _font(gothic, SETUP_TITLE_SIZE)
         self.card_letter = _font(gothic, 78)
         self.announcement = _font(gothic, 44)
         self.title = _font(gothic, 38)

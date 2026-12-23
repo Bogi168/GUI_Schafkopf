@@ -107,13 +107,14 @@ class Panels:
         for index, color in enumerate(reversed(_SUIT_ORDER)):
             rect = pygame.Rect((0, 0), size)
             offset = index - 1.5
-            rect.center = (round(_SCREEN_CENTER_X + offset * 104), round(156 + abs(offset) ** 2 * 9))
+            x, y = c.SETUP_CARDS_CENTER
+            rect.center = (round(x + offset * c.SETUP_CARDS_STEP), round(y + offset**2 * 9))
             card = Card(card_color=color, card_type=Type.OBER)
             angle = round(-offset * 9)
             draw_card_face(
                 self.paint, rect, card, self.fonts, self.state.language, angle=angle
             )
-        self.paint.text("Schafkopf", self.fonts.hero, c.CHALK, (_SCREEN_CENTER_X, 324))
+        self.paint.text("Schafkopf", self.fonts.hero, c.CHALK, c.SETUP_TITLE_POS)
 
         if pending.kind == "continue_match":
             self._draw_continue_match(pending, mouse_pos)
@@ -128,7 +129,7 @@ class Panels:
     def _draw_continue_match(
         self, pending: PendingRequest, mouse_pos: tuple[int, int]
     ) -> None:
-        rect = self._slate(520, 250, (_SCREEN_CENTER_X, 560))
+        rect = self._slate(520, 250, c.SETUP_CONTINUE_CENTER)
         self.paint.text(
             fit_text(self._t(pending.title), self.fonts.heading, rect.width - 60),
             self.fonts.heading,
@@ -147,7 +148,7 @@ class Panels:
             )
 
     def _draw_player_name(self, mouse_pos: tuple[int, int]) -> None:
-        rect = self._slate(480, 230, (_SCREEN_CENTER_X, 560))
+        rect = self._slate(480, 230, c.SETUP_NAME_CENTER)
         self.paint.text(
             self._t("What is your name?"),
             self.fonts.heading,
@@ -168,17 +169,18 @@ class Panels:
 
     def _draw_games(self, mouse_pos: tuple[int, int]) -> None:
         button_w, button_h, gap, columns = 172, 42, 10, 4
-        rect = self._slate(780, 384, (_SCREEN_CENTER_X, 592))
+        rect = self._slate(780, 384, c.SETUP_GAMES_CENTER)
         self.paint.text(
             self._t("What may be played?"),
             self.fonts.heading,
             c.CHALK,
             (rect.centerx, rect.top + 42),
         )
+        hint = "Click a game to cross it out or bring it back. This goes for you and the bots."
+        if c.IS_PHONE:
+            hint = "Tap a game to cross it out or bring it back. This goes for you and the bots."
         self.paint.text(
-            self._t(
-                "Click a game to cross it out or bring it back. This goes for you and the bots."
-            ),
+            self._t(hint),
             self.fonts.small,
             c.CHALK_DIM,
             (rect.centerx, rect.top + 74),
@@ -214,7 +216,7 @@ class Panels:
 
     def _draw_prices(self, mouse_pos: tuple[int, int]) -> None:
         prices = self.state.settings_prices or {}
-        rect = self._slate(620, 350, (_SCREEN_CENTER_X, 611))
+        rect = self._slate(620, 350, c.SETUP_PRICES_CENTER)
         left, right = rect.left + 40, rect.right - 40
         self.paint.text(
             self._t("What are you playing for?"),
@@ -299,7 +301,9 @@ class Panels:
     def _draw_card_prompt(self, pending: PendingRequest) -> None:
         amount = len(pending.legal_mask or [])
         text: str = Phrase(pending.title)
-        if amount > 1:
+        if amount > 1 and c.IS_PHONE:
+            text = Phrase("{question}: tap it", question=text)
+        elif amount > 1:
             text = Phrase(
                 "{question}: click it or press 1 to {amount}", question=text, amount=amount
             )
@@ -324,7 +328,7 @@ class Panels:
         lines = self._wrap(question, self.fonts.heading, width - 80)
         row_height = line_height(self.fonts.heading)
         height = 34 + len(lines) * row_height + 20 + rows * (button_h + gap) - gap + 36
-        rect = self._slate(width, height, c.CENTER)
+        rect = self._slate(width, height, c.QUESTION_CENTER)
 
         y = rect.top + 34
         for line in lines:
@@ -385,10 +389,15 @@ class Panels:
         result = self.state.game_result
         assert result is not None
         breakdown = [line for line in result.game_value_breakdown.split("\n") if line.strip()]
-        count_height = len(result.most_point_teams) * 34 + len(breakdown) * 30 + 72
-        height = 110 + max(count_height, len(result.players) * 44) + 100
+        count_height = (
+            len(result.most_point_teams) * c.RESULT_TEAM_ROW
+            + len(breakdown) * c.RESULT_PRICE_ROW
+            + 72
+        )
+        rows_height = max(count_height, len(result.players) * c.RESULT_PLAYER_ROW)
+        height = c.RESULT_TOP + rows_height + c.RESULT_BOTTOM
         # Narrow enough to lie between the coasters of the left and right bot.
-        rect = self._slate(700, height, (c.TABLE_CENTER_X, 400))
+        rect = self._slate(700, height, c.RESULT_CENTER)
         left, middle, right = rect.left + 40, rect.left + 372, rect.right - 40
 
         names = [player.player_name for player in result.winners]
@@ -404,12 +413,12 @@ class Panels:
             fit_text(self._t(headline), self.fonts.announcement, right - left),
             self.fonts.announcement,
             c.CHALK_YELLOW,
-            (left, rect.top + 54),
+            (left, rect.top + c.RESULT_TOP // 2 - 2),
             "midleft",
         )
 
         # Left: the count, then how the price came about.
-        y = rect.top + 112
+        y = rect.top + c.RESULT_TOP
         for team in result.most_point_teams:
             members = ", ".join(player.player_name for player in team.players)
             self.paint.text(
@@ -426,7 +435,7 @@ class Panels:
                 (left + 106, y + 1),
                 "midleft",
             )
-            y += 34
+            y += c.RESULT_TEAM_ROW
         y += 12
         column_right = middle - 46
         for line in breakdown:
@@ -435,7 +444,7 @@ class Panels:
             self.paint.text(label, self.fonts.body, c.CHALK, (left, y), "midleft")
             value = " ".join(value.split()).replace("*", "×").replace(" cents", "¢")
             self.paint.text(value, self.fonts.body, c.CHALK, (column_right, y), "midright")
-            y += 30
+            y += c.RESULT_PRICE_ROW
         y += 2
         self.paint.lines(c.CHALK, [(left, y), (column_right, y)], 1.5)
         self.paint.text(
@@ -448,7 +457,7 @@ class Panels:
         # Right: who won or lost, and where everyone stands now.
         money_moved = bool(names) and len(names) != len(result.players)
         winner_ids = {id(player) for player in result.winners}
-        y = rect.top + 112
+        y = rect.top + c.RESULT_TOP
         for player in result.players:
             won = id(player) in winner_ids
             self.paint.text(
@@ -468,7 +477,7 @@ class Panels:
                 )
             amount = f"{player.money}¢".replace("-", "−")
             self.paint.text(amount, self.fonts.heading, c.CHALK, (right, y), "midright")
-            y += 44
+            y += c.RESULT_PLAYER_ROW
 
         pending = self.state.pending
         if pending is None or pending.kind != "play_again":
@@ -478,7 +487,7 @@ class Panels:
         for label, value in pending.options:
             self._button(
                 Button(
-                    rect=pygame.Rect(x, rect.bottom - 82, button_w, 50),
+                    rect=pygame.Rect(x, rect.bottom - c.RESULT_BOTTOM + 16, button_w, 50),
                     label=self._t(label),
                     value=value,
                     primary=value is PlayAgainDecision.PLAY_AGAIN,
@@ -513,7 +522,7 @@ class Panels:
 
     def draw_name_editor(self, mouse_pos: tuple[int, int]) -> None:
         self.paint.veil(170)
-        rect = self._slate(480, 246, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
+        rect = self._slate(480, 246, c.NAME_EDITOR_CENTER)
         self.paint.text(
             self._t("Change your name"),
             self.fonts.heading,

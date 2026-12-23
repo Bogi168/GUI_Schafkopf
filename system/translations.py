@@ -113,6 +113,11 @@ _GERMAN: dict[str, str] = {
     ),
     "Choose a card to play": "Wähle eine Karte zum Ausspielen",
     "Choose a card to swap": "Wähle eine Karte zum Tauschen",
+    "Tap a game to cross it out or bring it back. This goes for you and the bots.": (
+        "Tipp auf ein Spiel, um es zu streichen oder zurückzuholen. Das gilt für dich und die Bots."
+    ),
+    "{question}: tap it": "{question}: einfach antippen",
+    "Last trick. Tap anywhere to close.": "Letzter Stich. Zum Schließen irgendwohin tippen.",
     "{question}: click it or press 1 to {amount}": (
         "{question}: anklicken oder 1 bis {amount} drücken"
     ),

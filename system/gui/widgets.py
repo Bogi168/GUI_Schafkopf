@@ -91,15 +91,24 @@ class TextInput:
     def handle_event(self, event: pygame.event.Event) -> bool:
         """Updates the text on key events. Returns True if Enter was pressed with non-empty text."""
 
-        if event.type != pygame.KEYDOWN:
+        if event.type == pygame.TEXTINPUT:
+            # The keyboard of a phone writes whole words at once and has no
+            # keys to speak of; a real one does both, so only one may count.
+            if c.IS_PHONE:
+                self._write(event.text)
+        elif event.type != pygame.KEYDOWN:
             return False
-        if event.key == pygame.K_BACKSPACE:
+        elif event.key == pygame.K_BACKSPACE:
             self.text = self.text[:-1]
         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             return bool(self.text.strip())
-        elif event.unicode and event.unicode.isprintable() and len(self.text) < self.max_length:
-            self.text += event.unicode
+        elif not c.IS_PHONE:
+            self._write(event.unicode)
         return False
+
+    def _write(self, text: str) -> None:
+        if text and text.isprintable():
+            self.text = (self.text + text)[: self.max_length]
 
     def draw(self, paint: Painter, fonts: c.Fonts) -> None:
         center = self.rect.center

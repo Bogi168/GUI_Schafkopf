@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 PACKAGE = "de.bogi.schafkopf"
+ACTIVITY = f"{PACKAGE}/org.kivy.android.PythonActivity"
 
 
 def adb(*args: str, check: bool = True) -> bytes:
@@ -23,9 +24,23 @@ def shell(command: str) -> str:
 
 
 class Phone:
+    """Positions are given in the units of system/gui/constants.py."""
+
     def __init__(self, screenshots: Path) -> None:
         self.screenshots = screenshots
         self.count = 0
+        size = shell("wm size").split()[-1]
+        self.width, self.height = sorted((int(x) for x in size.split("x")), reverse=True)
+
+    def tap(self, x: float, y: float, wait: float = 1.0) -> None:
+        # The canvas of 1280 x 600 units lies in the middle, two pixels a unit.
+        left, top = self.width / 2 - 1280, self.height / 2 - 600
+        shell(f"input tap {round(left + x * 2)} {round(top + y * 2)}")
+        time.sleep(wait)
+
+    def start(self, wait: float) -> None:
+        shell(f"am start -W -n {ACTIVITY}")
+        time.sleep(wait)
 
     def picture(self, name: str) -> None:
         self.count += 1
@@ -37,6 +52,19 @@ class Phone:
             raise SystemExit("The app is not running any more")
 
 
+def play_a_hand(phone: Phone) -> None:
+    """Says no to everything and taps on card after card until none is left."""
+
+    for turn in range(14):
+        phone.tap(550, 226, 0.3)
+        for x in range(82, 930, 58):
+            phone.tap(x, 510, 0)
+        time.sleep(2)
+        if turn % 3 == 0:
+            phone.picture(f"turn_{turn}")
+        phone.assert_running()
+
+
 def main() -> None:
     apk, screenshots = sys.argv[1], Path(sys.argv[2])
     screenshots.mkdir(parents=True, exist_ok=True)
@@ -44,11 +72,53 @@ def main() -> None:
     adb("install", "-r", apk)
     adb("logcat", "-c")
     try:
-        shell(f"am start -W -n {PACKAGE}/org.kivy.android.PythonActivity")
-        time.sleep(1)
+        phone.start(1)
         phone.picture("start")
-        time.sleep(25)
-        phone.picture("first_page")
+        time.sleep(20)
+        phone.picture("name")
+        shell("input text Reserl")
+        time.sleep(2)
+        phone.picture("name_written")
+        phone.tap(760, 196)
+        phone.picture("games")
+        phone.tap(840, 430)
+        phone.picture("stakes")
+        phone.tap(840, 413, 7)
+        phone.picture("dealt")
+        phone.assert_running()
+
+        shell("input keyevent KEYCODE_BACK")
+        time.sleep(1)
+        phone.picture("menu_by_back")
+        shell("input keyevent KEYCODE_BACK")
+        shell("input keyevent KEYCODE_HOME")
+        time.sleep(5)
+        phone.picture("other_app")
+        phone.start(3)
+        phone.picture("back_in_game")
+        phone.assert_running()
+
+        play_a_hand(phone)
+        time.sleep(8)
+        phone.picture("after_hand")
+
+        shell(f"am force-stop {PACKAGE}")
+        phone.start(12)
+        phone.picture("continue_match")
+        phone.tap(840, 282, 4)
+        phone.picture("continued")
+        phone.assert_running()
+
+        phone.tap(1134, 533)
+        phone.picture("menu")
+        phone.tap(640, 391, 2)
+        phone.picture("farewell")
+        time.sleep(6)
+        phone.picture("closed")
+        if shell(f"pidof {PACKAGE}").strip():
+            raise SystemExit("The app is still running after quitting")
+        phone.start(12)
+        phone.picture("started_again")
         phone.assert_running()
     finally:
         log = adb("logcat", "-d", check=False)

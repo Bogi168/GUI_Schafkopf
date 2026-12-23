@@ -63,11 +63,13 @@ def portrait(name: str, radius: int) -> pygame.Surface | None:
 
 
 @lru_cache(maxsize=1)
-def table_top() -> pygame.Surface:
-    """Oiled oak planks with grain, brighter in the middle of the table."""
+def table_top(
+    width: int = c.WINDOW_WIDTH * S, height: int = c.WINDOW_HEIGHT * S
+) -> pygame.Surface:
+    """Oiled oak planks with grain, brighter in the middle of the table. The
+    size is in pixels, as it may have to fill the margins of a phone."""
 
     rng = random.Random(1516)  # own generator: must not disturb the shuffle
-    width, height = c.WINDOW_WIDTH * S, c.WINDOW_HEIGHT * S
     surface = pygame.Surface((width, height)).convert()
     planks = 5
     plank_height = height // planks

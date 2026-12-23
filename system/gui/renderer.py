@@ -79,6 +79,43 @@ _TRICK_WINNER_HIGHLIGHT = 1.0
 _TRICK_COLLECT_DURATION = 0.35
 
 
+# How long after an animation the next one may still belong to it.
+_ANIMATION_BREAK = 1.0
+
+# A finger may slide to the right card before it lets go.
+_CLICK_EVENT = pygame.MOUSEBUTTONUP if c.IS_PHONE else pygame.MOUSEBUTTONDOWN
+_NOWHERE = (-1, -1)
+# A canvas this much smaller than the screen is shown as it is, with margins,
+# since pixels that aren't scaled are the sharpest.
+_BIGGEST_MARGIN = 1.1
+
+
+def _android_window_size(screen: tuple[int, int]) -> tuple[int, int]:
+    """The size of a window that has the shape of the screen and holds the
+    canvas; Android scales it to the size of the screen."""
+
+    canvas_w, canvas_h = c.WINDOW_WIDTH * c.RENDER_SCALE, c.WINDOW_HEIGHT * c.RENDER_SCALE
+    # Android may still be turning the picture when the app starts.
+    screen_w, screen_h = max(screen), min(screen)
+    scale = min(screen_w / canvas_w, screen_h / canvas_h)
+    if 1 <= scale <= _BIGGEST_MARGIN:
+        return (screen_w, screen_h)
+    return (max(canvas_w, round(screen_w / scale)), max(canvas_h, round(screen_h / scale)))
+
+
+def _open_android_window() -> tuple[pygame.Surface, pygame.Surface]:
+    """The window, and the canvas as the part in the middle of it. The table
+    fills the margins, too."""
+
+    size = _android_window_size(pygame.display.get_desktop_sizes()[0])
+    # Nobody touches the screen while thinking or watching the bots.
+    pygame.display.set_allow_screensaver(False)
+    window = pygame.display.set_mode(size, pygame.FULLSCREEN | pygame.SCALED)
+    rect = pygame.Rect(0, 0, c.WINDOW_WIDTH * c.RENDER_SCALE, c.WINDOW_HEIGHT * c.RENDER_SCALE)
+    rect.center = window.get_rect().center
+    return window, window.subsurface(rect)
+
+
 def _next_ramsch_limit(limit: int, up: bool) -> int:
     """The next round amount above or below `limit`."""
 
@@ -92,15 +129,18 @@ class GUIRenderer(Renderer):
 
     def __init__(self) -> None:
         pygame.init()
-        # The real OS window can be freely resized or made fullscreen; the
-        # table is always drawn onto a fixed-size canvas and then
-        # scaled to fit, so the whole absolute layout stays valid at any size.
-        self._window = pygame.display.set_mode(
-            (c.WINDOW_WIDTH, c.WINDOW_HEIGHT), pygame.RESIZABLE
-        )
-        self.canvas = pygame.Surface(
-            (c.WINDOW_WIDTH * c.RENDER_SCALE, c.WINDOW_HEIGHT * c.RENDER_SCALE)
-        ).convert()
+        if c.IS_ANDROID:
+            self._window, self.canvas = _open_android_window()
+        else:
+            # The real OS window can be freely resized or made fullscreen; the
+            # table is always drawn onto a fixed-size canvas and then
+            # scaled to fit, so the whole absolute layout stays valid at any size.
+            self._window = pygame.display.set_mode(
+                (c.WINDOW_WIDTH, c.WINDOW_HEIGHT), pygame.RESIZABLE
+            )
+            self.canvas = pygame.Surface(
+                (c.WINDOW_WIDTH * c.RENDER_SCALE, c.WINDOW_HEIGHT * c.RENDER_SCALE)
+            ).convert()
         pygame.display.set_caption("Schafkopf")
         self.clock = pygame.time.Clock()
         self.fonts = c.Fonts()
@@ -128,6 +168,12 @@ class GUIRenderer(Renderer):
         # Only used by the game thread.
         self._fast_forward = False
 
+        # Cleared while another app is in front, so that no trick is missed.
+        self._in_foreground = threading.Event()
+        self._in_foreground.set()
+        self._keyboard_open = False
+        self._last_animation = 0.0
+
         # When the window closes; set as soon as the farewell is shown.
         self._closing_time: float | None = None
 
@@ -138,7 +184,7 @@ class GUIRenderer(Renderer):
         """Starts the game logic in a background thread and runs the GUI loop."""
 
         # Nothing but the bare table until the first page is there.
-        self.canvas.blit(table_top(), (0, 0))
+        self.table_view.paint.background(table_top)
         self.state.is_changing_screen = True
         thread = threading.Thread(target=self._run_game, args=(target,), daemon=True)
         thread.start()
@@ -158,34 +204,91 @@ class GUIRenderer(Renderer):
     def _main_loop(self) -> None:
         running = True
         while running:
-            mouse_pos = self._to_canvas(pygame.mouse.get_pos())
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
-                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    self._handle_click(mouse_pos)
-                elif event.type == pygame.VIDEORESIZE and not self._fullscreen:
+                elif event.type == _CLICK_EVENT and event.button == 1:
+                    self._handle_click(self._to_canvas(event.pos))
+                elif event.type == pygame.APP_WILLENTERBACKGROUND:
+                    self._in_foreground.clear()
+                elif event.type == pygame.APP_DIDENTERFOREGROUND:
+                    self._in_foreground.set()
+                elif event.type == pygame.VIDEORESIZE and not (
+                    self._fullscreen or c.IS_ANDROID
+                ):
                     self._window = pygame.display.set_mode(
                         (event.w, event.h), pygame.RESIZABLE
                     )
-                elif event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_F11:
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
+                    if not c.IS_ANDROID:
                         self._toggle_fullscreen()
-                    else:
-                        self._handle_key(event)
-            self.table_view.draw(mouse_pos)
+                elif event.type in (pygame.KEYDOWN, pygame.TEXTINPUT):
+                    self._handle_key(event)
+            self.table_view.draw(self._pointer_position())
             self._present()
-            self.clock.tick(c.FPS)
+            if c.IS_PHONE:
+                self._show_or_hide_keyboard()
+            self.clock.tick(self._frame_rate())
             with self.lock:
                 if self._closing_time is not None and time.time() >= self._closing_time:
                     running = False
         pygame.quit()
         os._exit(0)
 
+    def _pointer_position(self) -> tuple[int, int]:
+        """Where the mouse is. A finger is only somewhere while it touches the
+        screen; afterwards nothing may stay highlighted."""
+
+        if c.IS_PHONE and not pygame.mouse.get_pressed()[0]:
+            return _NOWHERE
+        return self._to_canvas(pygame.mouse.get_pos())
+
+    def _frame_rate(self) -> int:
+        now = time.time()
+        with self.lock:
+            if self.state.is_animated or self.state.is_changing_screen:
+                self._last_animation = now
+        moved_lately = now - self._last_animation < _ANIMATION_BREAK
+        return c.FPS if moved_lately else c.IDLE_FPS
+
+    def _show_or_hide_keyboard(self) -> None:
+        """The keyboard of the phone is there as long as a name is written."""
+
+        with self.lock:
+            pending = self.state.pending
+            asks_name = pending is not None and pending.kind == "player_name"
+            is_needed = (
+                asks_name or self.state.name_editor_open
+            ) and not self.state.menu_open
+        if is_needed and not self._keyboard_open:
+            self._open_keyboard()
+        elif self._keyboard_open and not is_needed:
+            pygame.key.stop_text_input()
+        self._keyboard_open = is_needed
+
+    def _open_keyboard(self) -> None:
+        # Android moves the picture up unless the text is above the keyboard.
+        rect = self.table_view.text_input_rect
+        left, top = self._canvas_offset
+        scale = self._canvas_scale
+        pygame.key.set_text_input_rect(
+            pygame.Rect(
+                left + rect.x * scale, top + rect.y * scale, rect.w * scale, rect.h * scale
+            )
+        )
+        pygame.key.start_text_input()
+
     def _present(self) -> None:
         """Scales the logical canvas to fit the window (aspect-preserved,
         letterboxed) and shows it. Records the scale/offset so mouse input
         can be mapped back to canvas coordinates."""
+
+        if c.IS_ANDROID:
+            # The canvas is a part of the window.
+            self._canvas_scale = c.RENDER_SCALE
+            self._canvas_offset = self.canvas.get_abs_offset()
+            pygame.display.flip()
+            return
 
         win_w, win_h = self._window.get_size()
         scale = min(win_w / c.WINDOW_WIDTH, win_h / c.WINDOW_HEIGHT)
@@ -278,6 +381,7 @@ class GUIRenderer(Renderer):
             with self.lock:
                 self.state.is_changing_screen = False
         self._match_abandoned.wait(0 if self._fast_forward else seconds)
+        self._in_foreground.wait()
         self._stop_after_farewell()
         self._leave_abandoned_match()
 
@@ -762,6 +866,10 @@ class GUIRenderer(Renderer):
             return
         with self.lock:
             name_editor_open = self.state.name_editor_open
+        if self._keyboard_open and self.table_view.text_input_rect.collidepoint(pos):
+            # It may have been put away with the back button.
+            self._open_keyboard()
+            return
         if name_editor_open:
             for button in hit_test.name_editor_buttons:
                 if button.is_clicked(pos):
@@ -887,6 +995,9 @@ class GUIRenderer(Renderer):
             self.state.settings_ramsch_limit = limit
 
     def _handle_key(self, event: pygame.event.Event) -> None:
+        # Text from the keyboard of a phone belongs to no key.
+        key = event.key if event.type == pygame.KEYDOWN else None
+        is_escape = key in (pygame.K_ESCAPE, pygame.K_AC_BACK)
         with self.lock:
             is_over = self.state.farewell is not None
             name_editor_open = self.state.name_editor_open
@@ -894,13 +1005,13 @@ class GUIRenderer(Renderer):
             self._skip_farewell()
             return
         if name_editor_open:
-            if event.key == pygame.K_ESCAPE:
+            if is_escape:
                 self._close_name_editor(save=False)
             elif self.table_view.handle_text_input_event(event):
                 self._close_name_editor(save=True)
             return
 
-        if event.key == pygame.K_ESCAPE:
+        if is_escape:
             with self.lock:
                 self.state.menu_open = not self.state.menu_open
             return
@@ -913,8 +1024,8 @@ class GUIRenderer(Renderer):
             return
 
         if pending.kind == "card":
-            if pygame.K_1 <= event.key <= pygame.K_9:
-                index = event.key - pygame.K_1
+            if key is not None and pygame.K_1 <= key <= pygame.K_9:
+                index = key - pygame.K_1
                 if (
                     pending.legal_mask is not None
                     and index < len(pending.legal_mask)

@@ -332,7 +332,7 @@ def test_language_buttons_lie_in_the_top_right_corner(renderer, players):
     targets = renderer.table_view.hit_test()
     for button in targets.language_buttons:
         assert button.rect.left > c.WINDOW_WIDTH * 0.75
-        assert button.rect.bottom < c.WINDOW_HEIGHT * 0.1
+        assert button.rect.bottom < 80
         assert button.rect.collidelist([b.rect for b in targets.buttons]) == -1
 
 

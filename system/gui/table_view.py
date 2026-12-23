@@ -99,6 +99,10 @@ class TableView:
     def text_input_value(self) -> str:
         return self._text_input.text.strip().capitalize()
 
+    @property
+    def text_input_rect(self) -> pygame.Rect:
+        return self._text_input.rect
+
     def reset_text_input(self, text: str = "") -> None:
         self._text_input.text = text
 
@@ -121,7 +125,7 @@ class TableView:
             if state.is_changing_screen:
                 # The last picture stays until there is a new one to show.
                 return
-            self.paint.surface.blit(table_top(), (0, 0))
+            self.paint.background(table_top)
 
             pending = state.pending
             if state.farewell is not None:
@@ -287,7 +291,7 @@ class TableView:
     def _draw_edit_name_button(
         self, center: tuple[int, int], mouse_pos: tuple[int, int]
     ) -> None:
-        rect = pygame.Rect(0, 0, 32, 32)
+        rect = pygame.Rect(0, 0, c.EDIT_NAME_BUTTON_SIZE, c.EDIT_NAME_BUTTON_SIZE)
         rect.center = center
         hovered = rect.collidepoint(mouse_pos)
         if hovered:
@@ -331,10 +335,14 @@ class TableView:
         for entry in self.state.previous_round_cards:
             self._draw_played_card(entry)
         self.paint.text(
-            self.state.translate("Last trick. Click anywhere to close."),
+            self.state.translate(
+                "Last trick. Tap anywhere to close."
+                if c.IS_PHONE
+                else "Last trick. Click anywhere to close."
+            ),
             self.fonts.heading,
             c.CHALK,
-            (c.TABLE_CENTER_X, 560),
+            (c.TABLE_CENTER_X, c.SEAT_NAME_POS[c.BOTTOM][1] - 12),
         )
 
     def _draw_shuffle(self) -> None:
