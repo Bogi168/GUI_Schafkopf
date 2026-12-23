@@ -1,0 +1,106 @@
+name: Android app
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, android-app]
+    paths-ignore: ["**.md", "tests/**", "benchmarks/**"]
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the number of commits is the version of the app
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      # Python and pygame for Android, which take half an hour to compile.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.local/share/python-for-android
+          key: p4a-${{ hashFiles('android/build_apk.sh', 'android/requirements.txt', 'android/recipes/**') }}
+      - name: Install the build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq autoconf automake autopoint ccache cmake libffi-dev \
+            libltdl-dev libsqlite3-dev libssl-dev libtool lld patch pkg-config zip
+          pip install -q -r android/requirements.txt
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358" > /dev/null
+      - name: Build the app
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" android/build_apk.sh 2>&1 | tee build.log | grep -v "copy \|^ *adding" | cut -c1-400
+        shell: bash -eo pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: schafkopf-unsigned-apk
+          path: build/android/schafkopf-unsigned.apk
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: schafkopf-unsigned-apk
+      - name: Sign the app with a throwaway key
+        run: |
+          tools=$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          keytool -genkeypair -keystore test.keystore -storepass android -alias test \
+            -keyalg RSA -dname CN=Test
+          "$tools/zipalign" -p 4 schafkopf-unsigned.apk schafkopf-test.apk
+          "$tools/apksigner" sign --ks test.keystore --ks-pass pass:android schafkopf-test.apk
+      - name: Start an emulator the size of a POCO X7 Pro
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          image="system-images;android-35;google_apis;x86_64"
+          bin=$ANDROID_HOME/cmdline-tools/latest/bin
+          yes | "$bin/sdkmanager" --install "$image" emulator platform-tools > /dev/null
+          export ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$bin/avdmanager" create avd -n phone -k "$image"
+          cat >> "$ANDROID_AVD_HOME/phone.avd/config.ini" <<EOF
+          hw.lcd.width=1220
+          hw.lcd.height=2712
+          hw.lcd.density=440
+          hw.ramSize=4096
+          hw.keyboard=no
+          hw.mainKeys=no
+          EOF
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim \
+            -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
+          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell \
+            'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Play in the emulator
+        run: python3 android/emulator_test.py schafkopf-test.apk screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: |
+            screenshots
+            emulator.log
