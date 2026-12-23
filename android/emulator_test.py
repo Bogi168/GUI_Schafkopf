@@ -123,7 +123,7 @@ def main() -> None:
     finally:
         log = adb("logcat", "-d", check=False)
         (screenshots / "logcat.txt").write_bytes(log)
-        words = ("python", "AndroidRuntime", "DEBUG", "SDL", PACKAGE)
+        words = (" python  :", "AndroidRuntime", " DEBUG ", " SDL ", "libc  ")
         lines = log.decode(errors="replace").splitlines()
         print("\n".join([line for line in lines if any(w in line for w in words)][-300:]))
 
