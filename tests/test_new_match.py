@@ -195,7 +195,11 @@ def test_a_whole_match_can_be_played_after_an_abandoned_one(moment, monkeypatch)
                     assert [player.money for player in schafkopf.players] == [0] * 4
                     assert state.hand_sizes == [0] * 4
                     assert state.center_cards == []
-                _answer(renderer, pending)
+                if not abandoned and pending.kind == "play_again":
+                    # Nobody played, so the moment is yet to come.
+                    renderer._submit(PlayAgainDecision.PLAY_AGAIN)
+                else:
+                    _answer(renderer, pending)
         time.sleep(0.0005)
 
     assert not errors
