@@ -102,3 +102,15 @@ tests/              pytest suite
 ```
 
 The architecture is described in more detail in [CLAUDE.md](CLAUDE.md).
+
+## Credits
+
+- **Suit symbols** by Infanf, from Wikimedia Commons (public domain):
+  [acorns](https://commons.wikimedia.org/wiki/File:Bay_eichel.svg),
+  [leaves](https://commons.wikimedia.org/wiki/File:Bay_gras.svg),
+  [hearts](https://commons.wikimedia.org/wiki/File:Bay_herz.svg) and
+  [bells](https://commons.wikimedia.org/wiki/File:Bay_schellen.svg)
+- **Portraits of the bots** generated with Nano Banana, Google's image AI; they
+  show no real people
+- **Fonts** Grenze and Grenze Gotisch, under the SIL Open Font License; its text is
+  next to the fonts in `system/gui/assets/fonts/`
