@@ -53,8 +53,8 @@ class Phone:
 
 
 def play(phone: Phone) -> None:
-    """Says no to everything and taps on card after card. That is enough for a
-    whole hand; the button for the next one lies where the cards were."""
+    """Says no to everything and taps on card after card, which is enough for a
+    whole hand up to its result."""
 
     for turn in range(40):
         phone.tap(550, 226, 0.3)
