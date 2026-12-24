@@ -30,7 +30,7 @@ p4a apk \
     --version "1.$BUILD_NUMBER" \
     --numeric-version "$BUILD_NUMBER" \
     --bootstrap sdl2 \
-    --requirements "python3==$PYTHON_VERSION,hostpython3==$PYTHON_VERSION,pygame" \
+    --requirements "$REQUIREMENTS" \
     --add-source "$root/android/java" \
     --local-recipes "$root/android/recipes" \
     --arch arm64-v8a --arch x86_64 \

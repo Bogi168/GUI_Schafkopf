@@ -1,6 +1,7 @@
 package de.bogi.schafkopf;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -47,7 +48,11 @@ public final class PicturePicker implements PythonActivity.ActivityResultListene
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.setType("image/*");
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            activity.startActivityForResult(intent, REQUEST);
+            try {
+                activity.startActivityForResult(intent, REQUEST);
+            } catch (ActivityNotFoundException error) {
+                Log.w("python", "There is no app to choose a picture with", error);
+            }
         });
     }
 

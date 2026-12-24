@@ -75,7 +75,6 @@ class PicturePicker:
         )
 
     def _open_on_android(self) -> None:
-        from android import mActivity  # type: ignore[import-not-found]
         from jnius import autoclass  # type: ignore[import-not-found]
 
         self._delivery = pictures_directory() / "delivered.png"
@@ -83,7 +82,8 @@ class PicturePicker:
         self._delivery.unlink(missing_ok=True)
         # Java receives the answer, see android/java: Python can't, since it
         # stands still until the app is back in front.
-        autoclass("de.bogi.schafkopf.PicturePicker").open(mActivity, str(self._delivery))
+        activity = autoclass("org.kivy.android.PythonActivity").mActivity
+        autoclass("de.bogi.schafkopf.PicturePicker").open(activity, str(self._delivery))
 
     def chosen(self) -> Path | None:
         """The chosen file, once. None as long as there is none."""
