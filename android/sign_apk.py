@@ -8,7 +8,8 @@ signed with the key of the installed app; with `--new-key` a missing key is
 made, which is only right for the very first app.
 
 The pictures of the card sets are the work of others. Everybody can download
-what GitHub builds for a public repository, so they are only added here.
+what GitHub builds for a public repository, so they are only added here. An app
+that is published needs `--without-card-sets`.
 
 This is the APK Signature Scheme v2, which every Android since 7.0 checks:
 https://source.android.com/docs/security/features/apksigning/v2
@@ -173,6 +174,7 @@ def main() -> None:
     parser.add_argument("signed", type=Path)
     parser.add_argument("--key", type=Path, default=KEY_FILE)
     parser.add_argument("--new-key", action="store_true")
+    parser.add_argument("--without-card-sets", action="store_true")
     args = parser.parse_args()
 
     if not args.key.exists():
@@ -184,7 +186,7 @@ def main() -> None:
     certificate = x509.load_pem_x509_certificate(pem)
     assert isinstance(key, rsa.RSAPrivateKey)
     apk = args.unsigned.read_bytes()
-    pictures = sorted(CARD_SETS.glob("*.png"))
+    pictures = [] if args.without_card_sets else sorted(CARD_SETS.glob("*.png"))
     if pictures:
         apk = with_card_sets(apk, pictures)
     print("Card sets:", ", ".join(picture.stem for picture in pictures) or "none")

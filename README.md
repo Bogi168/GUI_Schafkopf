@@ -59,6 +59,9 @@ python3 -m system.run --console
 
 ## Android app
 
+The app can be downloaded from the
+[latest release](https://github.com/Bogi168/GUI_Schafkopf/releases/latest).
+
 GitHub builds the app after every push to `main` and tries it in an emulator
 (`.github/workflows/android.yml`). The app has a layout of its own for the wide,
 low screen of a phone; `python3 -m system.run --phone` shows it on a computer.
@@ -70,6 +73,9 @@ signed with the same key as the installed app, or Android refuses it:
 gh release download android-app --pattern schafkopf-unsigned.apk --clobber
 python3 android/sign_apk.py schafkopf-unsigned.apk Schafkopf.apk
 ```
+
+This also adds the printed card sets, if their pictures are on the computer. They
+are the work of others, so sign an app for a release with `--without-card-sets`.
 
 The key `android/schafkopf-key.pem` is not in the repository. Whoever loses it has
 to uninstall the app before installing a new one, and loses the saved match.

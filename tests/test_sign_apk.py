@@ -90,6 +90,27 @@ def test_the_card_sets_are_added_to_the_game(tmp_path, key_file, length):
         sign_apk.with_card_sets(apk, [picture])
 
 
+@pytest.mark.parametrize("options, has_cards", (([], True), (["--without-card-sets"], False)))
+def test_a_published_app_has_no_card_sets(tmp_path, key_file, monkeypatch, options, has_cards):
+    game = io.BytesIO()
+    with tarfile.open(fileobj=game, mode="w:gz", format=tarfile.USTAR_FORMAT) as archive:
+        archive.addfile(tarfile.TarInfo("main.py"))
+    unsigned, signed = tmp_path / "unsigned.apk", tmp_path / "signed.apk"
+    with zipfile.ZipFile(unsigned, "w") as archive:
+        archive.writestr("assets/private.tar", game.getvalue())
+    (tmp_path / "tavern.png").write_bytes(b"cards")
+    monkeypatch.setattr(sign_apk, "CARD_SETS", tmp_path)
+    arguments = ["sign_apk.py", str(unsigned), str(signed), "--key", str(key_file), *options]
+    monkeypatch.setattr("sys.argv", arguments)
+
+    sign_apk.main()
+
+    with zipfile.ZipFile(signed) as archive:
+        packed = archive.read("assets/private.tar")
+    with tarfile.open(fileobj=io.BytesIO(packed), mode="r:gz") as archive:
+        assert any("card_sets" in name for name in archive.getnames()) == has_cards
+
+
 def test_an_app_is_not_signed_twice(apk, key_file):
     with pytest.raises(ValueError):
         _sign(_sign(apk, key_file), key_file)
