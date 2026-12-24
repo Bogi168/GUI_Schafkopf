@@ -68,6 +68,29 @@ def test_a_new_match_cuts_a_pause_short(renderer):
     renderer._pause(0)
 
 
+@pytest.mark.parametrize("answer", ["resume", "new_match"])
+def test_the_game_stands_still_while_the_menu_is_open(renderer, answer):
+    renderer.state.match_running = True
+    buttons = _menu(renderer)
+    ended = []
+
+    def play():
+        try:
+            renderer._pause(0)
+            ended.append("resume")
+        except MatchAbandonedError:
+            ended.append("new_match")
+
+    thread = threading.Thread(target=play, daemon=True)
+    thread.start()
+    thread.join(timeout=0.3)
+    assert thread.is_alive()
+
+    renderer._handle_click(buttons[answer].rect.center)
+    thread.join(timeout=5)
+    assert ended == [answer]
+
+
 def test_a_new_match_ends_an_open_question_and_clears_the_table(renderer, player_1):
     state = renderer.state
     state.match_running = True

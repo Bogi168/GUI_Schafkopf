@@ -71,6 +71,7 @@ _CHOICE_ANNOUNCEMENT_DELAY = 1.6
 _FAREWELL_DELAY = 5.0
 # A double click on "Quit" must not skip the farewell.
 _FAREWELL_MINIMUM = 0.5
+_MENU_CHECK_INTERVAL = 0.05
 _SHUFFLE_DURATION = 1.0
 _DEAL_CARD_DURATION = 0.12
 _SWAP_CARD_DURATION = 0.9
@@ -288,9 +289,12 @@ class GUIRenderer(Renderer):
 
         look = self.table_view.text_input_look if self._keyboard_open else None
         with self.lock:
-            pulse = None if self.state.active_seat is None else pulse_step()
+            # The game stands still behind the menu.
+            is_paused = self.state.menu_open
+            pulses = self.state.active_seat is not None and not is_paused
+            pulse = pulse_step() if pulses else None
             showing = (pointer, look, pulse, *self.state.snapshot())
-            is_animated = self.state.is_animated
+            is_animated = self.state.is_animated and not is_paused
         now = time.time()
         is_old = now - self._shown_at >= _LONGEST_PICTURE
         if showing == self._shown and not is_animated and not is_old:
@@ -430,8 +434,20 @@ class GUIRenderer(Renderer):
                 self.state.is_changing_screen = False
         self._match_abandoned.wait(0 if self._fast_forward else seconds)
         self._in_foreground.wait()
+        if not self._fast_forward:
+            self._wait_for_menu()
         self._stop_after_farewell()
         self._leave_abandoned_match()
+
+    def _wait_for_menu(self) -> None:
+        """Nobody plays on while the menu is open. A new match ends it, too."""
+
+        while True:
+            with self.lock:
+                if not self.state.menu_open:
+                    return
+            if self._match_abandoned.wait(_MENU_CHECK_INTERVAL):
+                return
 
     def set_fast_forward(self, is_on: bool) -> None:
         if self._fast_forward and not is_on:

@@ -252,6 +252,19 @@ def test_whose_turn_it_is_pulses_without_drawing_all_the_time(renderer, monkeypa
 
 
 @on_phone
+def test_nothing_moves_behind_the_menu(renderer, eichel_ober, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(renderer_module.time, "time", lambda: now[0])
+    renderer.state.active_seat = c.BOTTOM
+    renderer.state.sliding_card = CardSlideAnimation(0, eichel_ober, now[0], 0.2)
+    renderer.state.menu_open = True
+    assert renderer._is_outdated((-1, -1))
+
+    now[0] += 0.5
+    assert not renderer._is_outdated((-1, -1))
+
+
+@on_phone
 def test_the_cursor_blinks_only_while_a_name_is_written(renderer, monkeypatch):
     monkeypatch.setattr(renderer_module.time, "time", lambda: 1000.0)
     ticks = [0]
