@@ -71,7 +71,9 @@ def test_all_buttons_lie_side_by_side_on_the_screen(
     renderer.table_view.draw((-1, -1))
 
     targets = renderer.table_view.hit_test()
-    dialog = targets.menu_buttons + targets.name_editor_buttons
+    dialog = targets.menu_buttons + (
+        targets.name_editor_buttons or targets.design_buttons
+    )
     if not dialog:
         single = (targets.menu_button, targets.previous_round_button)
         dialog = targets.buttons + [button for button in single if button is not None]
@@ -97,7 +99,7 @@ def test_questions_leave_the_cards_visible(
 
 
 @on_phone
-@pytest.mark.parametrize("screen", ["player_name", "name editor"])
+@pytest.mark.parametrize("screen", ["player_name", "name editor", "name of a bot"])
 def test_names_are_written_above_the_keyboard(
     renderer, players, team_two_players_1, screen
 ):

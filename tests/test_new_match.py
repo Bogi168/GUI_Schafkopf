@@ -32,10 +32,10 @@ def _menu(renderer):
 
 
 def test_the_menu_offers_a_new_match_only_during_a_match(renderer):
-    assert list(_menu(renderer)) == ["resume", "quit"]
+    assert list(_menu(renderer)) == ["resume", "design", "quit"]
 
     renderer.state.match_running = True
-    assert list(_menu(renderer)) == ["resume", "new_match", "quit"]
+    assert list(_menu(renderer)) == ["resume", "design", "new_match", "quit"]
 
 
 def test_the_match_runs_from_the_first_shuffle_to_the_next_settings(

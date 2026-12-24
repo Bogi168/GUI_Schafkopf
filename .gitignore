@@ -37,3 +37,7 @@ htmlcov/
 
 # graphify knowledge graph (generated)
 graphify-out/
+
+# Pictures of card decks: the work of others, not to be published here
+card_set_images/
+system/gui/assets/card_sets/

@@ -15,6 +15,7 @@ import random
 import threading
 import time
 import traceback
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Callable
 
 import pygame
@@ -22,7 +23,8 @@ import pygame
 from card_classes.Cards import Color
 from system.Renderer import ColorChoiceKind, PlayAgainDecision, Renderer, YesNoKind
 from system.gui import constants as c
-from system.gui.images import table_top
+from system.gui.card_sheets import available_card_sets
+from system.gui.pictures import PictureError, PicturePicker, forget_picture, keep_picture
 from system.gui.state import (
     CardSlideAnimation,
     DealAnimation,
@@ -34,7 +36,8 @@ from system.gui.state import (
 )
 from system.gui.table_view import SETUP_SCREENS, TableView, pulse_step
 from system.custom_exceptions import MatchAbandonedError
-from system.settings import load_language, save_language
+from system.design import DEFAULT_CARD_SET, Design
+from system.settings import load_design, load_language, save_design, save_language
 from system.text import (
     prompt_ask_for_hochzeit,
     prompt_ask_for_ramsch,
@@ -153,6 +156,15 @@ def _next_ramsch_limit(limit: int, up: bool) -> int:
     return (limit // step + 1) * step if up else (limit - 1) // step * step
 
 
+def _playable_design() -> Design:
+    """The design chosen last, as far as its pictures are still there."""
+
+    design = load_design()
+    if design.card_set not in available_card_sets():
+        design = replace(design, card_set=DEFAULT_CARD_SET)
+    return design
+
+
 class GUIRenderer(Renderer):
     """Renders the table with pygame and collects input from the human player."""
 
@@ -182,12 +194,15 @@ class GUIRenderer(Renderer):
         self._windowed_size = (c.WINDOW_WIDTH, c.WINDOW_HEIGHT)
 
         self.lock = threading.RLock()
-        self.state = TableState(language=load_language())
+        self.state = TableState(language=load_language(), design=_playable_design())
         self.table_view = TableView(
             screen=self.canvas, fonts=self.fonts, state=self.state, lock=self.lock
         )
 
         self._seat_index: dict[int, int] = {}
+        # Only used by the main thread, like everything about the design.
+        self._picture_picker = PicturePicker()
+        self._picture_seat = c.LEFT
 
         self._input_event = threading.Event()
         self._input_result: Any = None
@@ -216,7 +231,7 @@ class GUIRenderer(Renderer):
         """Starts the game logic in a background thread and runs the GUI loop."""
 
         # Nothing but the bare table until the first page is there.
-        self.table_view.paint.background(table_top)
+        self.table_view.draw_bare_table()
         self.state.is_changing_screen = True
         thread = threading.Thread(target=self._run_game, args=(target,), daemon=True)
         thread.start()
@@ -258,6 +273,7 @@ class GUIRenderer(Renderer):
                         self._toggle_fullscreen()
                 elif event.type in (pygame.KEYDOWN, pygame.TEXTINPUT):
                     self._handle_key(event)
+            self._use_chosen_picture()
             pointer = self._pointer_position()
             if not c.IS_PHONE:
                 self.table_view.draw(pointer)
@@ -272,6 +288,7 @@ class GUIRenderer(Renderer):
             with self.lock:
                 if self._closing_time is not None and time.time() >= self._closing_time:
                     running = False
+        self._picture_picker.close()
         pygame.quit()
         os._exit(0)
 
@@ -309,9 +326,10 @@ class GUIRenderer(Renderer):
         with self.lock:
             pending = self.state.pending
             asks_name = pending is not None and pending.kind == "player_name"
-            is_needed = (
-                asks_name or self.state.name_editor_open
-            ) and not self.state.menu_open
+            # The editor also opens above the design screen, a part of the menu.
+            is_needed = self.state.name_editor_open or (
+                asks_name and not self.state.menu_open
+            )
         if is_needed and not self._keyboard_open:
             self._open_keyboard()
         elif self._keyboard_open and not is_needed:
@@ -381,6 +399,7 @@ class GUIRenderer(Renderer):
             self.state.farewell = message.strip()
             self.state.is_changing_screen = False
             self.state.menu_open = False
+            self.state.design_open = False
             self.state.name_editor_open = False
             # Too late for a new match.
             self.state.match_running = False
@@ -471,6 +490,9 @@ class GUIRenderer(Renderer):
                 self._seat_index[id(p)] = i
                 self.state.seat_names[i] = p.player_name
                 self.state.seat_players[i] = p
+                if i != c.BOTTOM:
+                    self.state.original_bot_names[i - 1] = p.player_name
+            self._rename_bots()
 
     def _ensure_seat(self, player: Player) -> int:
         """Returns the fixed seat index for a player (set up by set_players)."""
@@ -913,23 +935,10 @@ class GUIRenderer(Renderer):
                 save_language(button.value)
                 return
 
-        # The in-game menu, when open, captures all clicks.
-        with self.lock:
-            menu_open = self.state.menu_open
-        if menu_open:
-            for button in hit_test.menu_buttons:
-                if button.is_clicked(pos):
-                    if button.value == "quit":
-                        self._show_farewell(words_of_thanks)
-                        return
-                    elif button.value == "new_match":
-                        self._abandon_match()
-                    with self.lock:
-                        self.state.menu_open = False
-                    return
-            return
         with self.lock:
             name_editor_open = self.state.name_editor_open
+            design_open = self.state.design_open
+            menu_open = self.state.menu_open
         if self._keyboard_open and self.table_view.text_input_rect.collidepoint(pos):
             # It may have been put away with the back button.
             self._open_keyboard()
@@ -938,6 +947,29 @@ class GUIRenderer(Renderer):
             for button in hit_test.name_editor_buttons:
                 if button.is_clicked(pos):
                     self._close_name_editor(save=button.value == "save")
+            return
+        if design_open:
+            for button in hit_test.design_buttons:
+                if button.is_clicked(pos):
+                    self._handle_design_click(*button.value)
+                    return
+            return
+        # The in-game menu, when open, captures all clicks.
+        if menu_open:
+            for button in hit_test.menu_buttons:
+                if button.is_clicked(pos):
+                    if button.value == "quit":
+                        self._show_farewell(words_of_thanks)
+                        return
+                    elif button.value == "design":
+                        with self.lock:
+                            self.state.design_open = True
+                        return
+                    elif button.value == "new_match":
+                        self._abandon_match()
+                    with self.lock:
+                        self.state.menu_open = False
+                    return
             return
         edit_name_button = hit_test.edit_name_button
         if edit_name_button is not None and edit_name_button.is_clicked(pos):
@@ -995,21 +1027,95 @@ class GUIRenderer(Renderer):
                 self._submit(button.value)
                 return
 
-    def _open_name_editor(self) -> None:
+    def _open_name_editor(self, seat: int = c.BOTTOM) -> None:
         with self.lock:
-            self.table_view.reset_text_input(self.state.seat_names[c.BOTTOM])
+            is_human = seat == c.BOTTOM
+            name = self.state.seat_names[seat] if is_human else self.state.bot_name(seat)
+            self.table_view.reset_text_input(name)
+            self.state.name_editor_seat = seat
             self.state.name_editor_open = True
 
     def _close_name_editor(self, save: bool) -> None:
         """The game goes on meanwhile: a name is only shown, never compared."""
 
         with self.lock:
+            seat = self.state.name_editor_seat
             name = self.table_view.text_input_value
             human = self.state.seat_players[c.BOTTOM]
-            if save and name and human is not None:
+            if seat != c.BOTTOM:
+                name = self.table_view.text_input_as_written
+                if name == self.state.original_bot_names[seat - 1]:
+                    name = ""
+                elif not name:
+                    save = False
+                if save:
+                    self._change_design(self.state.design.with_bot_name(seat - 1, name))
+            elif save and name and human is not None:
                 human.rename(name)
                 self.state.seat_names[c.BOTTOM] = name
             self.state.name_editor_open = False
+
+    # ------------------------------------------------------------------
+    # bots and design (main thread)
+    # ------------------------------------------------------------------
+    def _handle_design_click(self, what: str, value: Any) -> None:
+        with self.lock:
+            design = self.state.design
+            self.state.design_message = ""
+        if what == "close":
+            self._close_design()
+        elif what == "bot_name":
+            self._open_name_editor(value)
+        elif what == "bot_picture":
+            self._picture_seat = value
+            self._picture_picker.open(self.state.translate("Choose a picture"))
+        elif what == "original_bot":
+            # A picture that is still being chosen would come back.
+            self._picture_picker.close()
+            forget_picture(design.bot_pictures[value - 1])
+            design = design.with_bot_name(value - 1, "").with_bot_picture(value - 1, "")
+            self._change_design(design)
+        elif what == "standard_look":
+            self._change_design(design.with_standard_look())
+        else:
+            self._change_design(replace(design, **{what: value}))
+
+    def _close_design(self) -> None:
+        self._picture_picker.close()
+        with self.lock:
+            self.state.design_open = False
+            self.state.design_message = ""
+
+    def _change_design(self, design: Design) -> None:
+        with self.lock:
+            self.state.design = design
+            self._rename_bots()
+        save_design(design)
+
+    def _rename_bots(self) -> None:
+        """Gives the bots at the table the names of the design."""
+
+        for seat in (c.LEFT, c.TOP, c.RIGHT):
+            bot = self.state.seat_players[seat]
+            name = self.state.bot_name(seat)
+            if bot is not None and bot.player_name != name:
+                bot.rename(name)
+            if bot is not None:
+                self.state.seat_names[seat] = name
+
+    def _use_chosen_picture(self) -> None:
+        path = self._picture_picker.chosen()
+        if path is None:
+            return
+        bot = self._picture_seat - 1
+        try:
+            picture = keep_picture(path)
+        except PictureError:
+            with self.lock:
+                self.state.design_message = "This picture can't be read."
+            return
+        forget_picture(self.state.design.bot_pictures[bot])
+        self._change_design(self.state.design.with_bot_picture(bot, picture))
 
     def _handle_games_click(self, pos: tuple[int, int], buttons: list) -> None:
         for button in buttons:
@@ -1065,6 +1171,7 @@ class GUIRenderer(Renderer):
         with self.lock:
             is_over = self.state.farewell is not None
             name_editor_open = self.state.name_editor_open
+            design_open = self.state.design_open
         if is_over:
             self._skip_farewell()
             return
@@ -1073,6 +1180,11 @@ class GUIRenderer(Renderer):
                 self._close_name_editor(save=False)
             elif self.table_view.handle_text_input_event(event):
                 self._close_name_editor(save=True)
+            return
+
+        if design_open:
+            if is_escape:
+                self._close_design()
             return
 
         if is_escape:

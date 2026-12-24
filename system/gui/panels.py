@@ -112,7 +112,13 @@ class Panels:
             card = Card(card_color=color, card_type=Type.OBER)
             angle = round(-offset * 9)
             draw_card_face(
-                self.paint, rect, card, self.fonts, self.state.language, angle=angle
+                self.paint,
+                rect,
+                card,
+                self.fonts,
+                self.state.language,
+                angle=angle,
+                card_set=self.state.design.card_set,
             )
         self.paint.text("Schafkopf", self.fonts.hero, c.CHALK, c.SETUP_TITLE_POS)
 
@@ -501,9 +507,9 @@ class Panels:
     # ------------------------------------------------------------------
     def draw_menu(self, mouse_pos: tuple[int, int]) -> None:
         self.paint.veil(170)
-        entries = [("Resume", "resume"), ("Quit", "quit")]
+        entries = [("Resume", "resume"), ("Players and design", "design"), ("Quit", "quit")]
         if self.state.match_running:
-            entries.insert(1, ("New match", "new_match"))
+            entries.insert(2, ("New match", "new_match"))
         height = 142 + len(entries) * 64
         rect = self._slate(440, height, (_SCREEN_CENTER_X, c.WINDOW_HEIGHT // 2))
         self.paint.text(
@@ -524,7 +530,11 @@ class Panels:
         self.paint.veil(170)
         rect = self._slate(480, 246, c.NAME_EDITOR_CENTER)
         self.paint.text(
-            self._t("Change your name"),
+            self._t(
+                "Change your name"
+                if self.state.name_editor_seat == c.BOTTOM
+                else "Change the name"
+            ),
             self.fonts.heading,
             c.CHALK,
             (rect.centerx, rect.top + 46),

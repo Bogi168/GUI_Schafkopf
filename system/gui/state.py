@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any
 
+from system.design import BOTS, Design
 from system.translations import DEFAULT_LANGUAGE, Language, translate
 
 if TYPE_CHECKING:
@@ -90,7 +91,13 @@ def _frozen(value: Any) -> Any:
 
 
 # What stays when a match is abandoned: the rest belongs to the hand.
-_KEPT_FOR_A_NEW_MATCH = ("language", "seat_names", "seat_players")
+_KEPT_FOR_A_NEW_MATCH = (
+    "language",
+    "design",
+    "original_bot_names",
+    "seat_names",
+    "seat_players",
+)
 
 
 @dataclass
@@ -100,6 +107,11 @@ class TableState:
     Texts are stored in English; `translate` is for drawing them."""
 
     language: Language = DEFAULT_LANGUAGE
+    design: Design = Design()
+    # What the bots are called unless the player gives them other names.
+    original_bot_names: list[str] = field(
+        default_factory=lambda: [f"Bot {number + 1}" for number in range(BOTS)]
+    )
 
     seat_names: list[str] = field(default_factory=lambda: ["", "", "", ""])
     seat_players: list[Player | None] = field(default_factory=lambda: [None, None, None, None])
@@ -141,8 +153,14 @@ class TableState:
     match_running: bool = False
     # Whether the in-game menu overlay is open.
     menu_open: bool = False
-    # Whether the player is changing their name at the table.
+    # Whether the screen for bots and design is open. It belongs to the menu,
+    # which stays open behind it.
+    design_open: bool = False
+    # What went wrong on that screen.
+    design_message: str = ""
+    # Whether somebody's name is being changed, and whose.
     name_editor_open: bool = False
+    name_editor_seat: int = 0
     # Working stake values while the pre-game settings screen is shown,
     # keyed by label ("Base"/"Call"/"Alone"); None when not on that screen.
     settings_prices: dict[str, int] | None = None
@@ -166,6 +184,9 @@ class TableState:
     trick_collect: TrickCollectAnimation | None = None
     # Set by GUIRenderer._run_game if the game-logic thread crashes.
     game_error: str | None = None
+
+    def bot_name(self, seat: int) -> str:
+        return self.design.bot_names[seat - 1] or self.original_bot_names[seat - 1]
 
     @property
     def is_animated(self) -> bool:

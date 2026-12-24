@@ -10,6 +10,7 @@ from game_classes.game_modes.GameRegistry import GameRegistry
 from game_classes.game_modes.Sauspiel import Sauspiel
 from schafkopf_classes import Schafkopf  # noqa: F401 - registers all games
 from system import text, translations
+from system.design import Design
 from system.gui import constants as c
 from system.gui.cards import draw_card_face
 from system.gui.painter import Painter, text_width
@@ -20,7 +21,7 @@ from system.settings import load_language
 from system.translations import Language, Phrase, translate
 
 # Words both languages share, apart from names, numbers and cards.
-_SAME_IN_BOTH = {"Schafkopf", "Limit", "Schneider", "Sauspiel", "Hochzeit", "Ramsch"}
+_SAME_IN_BOTH = {"Name", "Standard", "Schafkopf", "Limit", "Schneider", "Sauspiel", "Hochzeit", "Ramsch"}
 _SAME_IN_BOTH |= {"Geier", "Wenz", "Solo", "Geier Tout", "Wenz Tout", "Solo Tout"}
 _SAME_IN_BOTH |= {language.value for language in Language}
 _SAME_IN_BOTH |= {color.display_name for color in Color}
@@ -204,6 +205,18 @@ _SCREENS = {
     ),
     "menu": _set(menu_open=True, match_running=True),
     "name editor": _set(name_editor_open=True),
+    "design": _set(menu_open=True, design_open=True),
+    "changed design": _set(
+        menu_open=True,
+        design_open=True,
+        design_message="This picture can't be read.",
+        design=Design(
+            table="checked", card_back="night", bot_names=("W" * 20,) * 3
+        ),
+    ),
+    "name of a bot": _set(
+        menu_open=True, design_open=True, name_editor_open=True, name_editor_seat=1
+    ),
     "nameless": _set(seat_names=["", "", "", ""]),
     "farewell": _set(farewell=text.words_of_thanks.strip()),
     "crashed": _set(game_error="The game crashed - see the console for details."),
@@ -242,6 +255,7 @@ def test_every_drawn_text_is_translated(
     renderer.table_view.draw((0, 0))
 
     names = {player.player_name for player in players}
+    names |= {"W" * 20}
     names |= {", ".join(p.player_name for p in team_two_players_1.players)}
     forgotten = {
         shared
@@ -265,7 +279,7 @@ def test_labels_fit_their_buttons(
 
     targets = renderer.table_view.hit_test()
     buttons = targets.buttons + targets.menu_buttons + targets.language_buttons
-    buttons += targets.name_editor_buttons
+    buttons += targets.name_editor_buttons + targets.design_buttons
     single = (targets.menu_button, targets.previous_round_button)
     for button in [*buttons, *(b for b in single if b is not None)]:
         width = text_width(button.label, renderer.fonts.button)

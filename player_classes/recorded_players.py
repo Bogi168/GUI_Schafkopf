@@ -60,7 +60,10 @@ class _RecordedDecisions:
 
     def rename(self, player_name: str) -> None:
         super().rename(player_name)
-        self.journal.rename_player(player_name)
+        # The match only knows the name of the human; those of the bots belong
+        # to the design of the table.
+        if self.seat == 0:
+            self.journal.rename_player(player_name)
 
 
 class RecordedPlayer(_RecordedDecisions, Player):

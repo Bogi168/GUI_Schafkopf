@@ -6,13 +6,17 @@ Fails if the app crashes; the screenshots are for looking at.
 
 from __future__ import annotations
 
+import re
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 PACKAGE = "de.bogi.schafkopf"
 ACTIVITY = f"{PACKAGE}/org.kivy.android.PythonActivity"
+_TEST_COLOR = (255, 0, 255)
 
 
 def adb(*args: str, check: bool = True) -> bytes:
@@ -47,6 +51,13 @@ class Phone:
         path = self.screenshots / f"{self.count:02}_{name}.png"
         path.write_bytes(adb("exec-out", "screencap", "-p"))
 
+    def color_at(self, x: float, y: float) -> tuple[int, ...]:
+        screen = adb("exec-out", "screencap")
+        width, height = struct.unpack_from("<II", screen)
+        header = len(screen) - width * height * 4
+        column, row = round(width / 2 - 1280 + x * 2), round(height / 2 - 600 + y * 2)
+        return tuple(screen[header + (row * width + column) * 4 :][:3])
+
     def assert_running(self) -> None:
         if not shell(f"pidof {PACKAGE}").strip():
             raise SystemExit("The app is not running any more")
@@ -66,6 +77,61 @@ def play(phone: Phone) -> None:
         phone.assert_running()
 
 
+def _write_test_picture(path: Path) -> None:
+    """A square of a colour that is nowhere in the game."""
+
+    def chunk(kind: bytes, content: bytes) -> bytes:
+        checksum = struct.pack(">I", zlib.crc32(kind + content))
+        return struct.pack(">I", len(content)) + kind + content + checksum
+
+    side = 200
+    header = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
+    pixels = zlib.compress((b"\0" + bytes(_TEST_COLOR) * side) * side)
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", pixels)
+        + chunk(b"IEND", b"")
+    )
+
+
+def _tap_on_picture(phone: Phone) -> None:
+    """Finds the only picture of the phone in whatever app Android shows."""
+
+    for attempt in range(10):
+        time.sleep(3)
+        shell("uiautomator dump /sdcard/window.xml")
+        window = shell("cat /sdcard/window.xml")
+        (phone.screenshots / f"picker_{attempt}.xml").write_text(window)
+        for node in re.findall(r"<node [^>]*>", window):
+            bounds = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+            if bounds and re.search(r"Photo taken|test_picture", node):
+                left, top, right, bottom = map(int, bounds.groups())
+                shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+                return
+    raise SystemExit("Android doesn't offer the test picture")
+
+
+def change_design(phone: Phone) -> None:
+    """Gives a bot a picture and the table a cloth, starting from the menu, and
+    returns to the menu."""
+
+    phone.tap(640, 294, 3)
+    phone.picture("design")
+    phone.tap(402, 181, 3)
+    phone.picture("picker")
+    _tap_on_picture(phone)
+    time.sleep(8)
+    phone.picture("picture_chosen")
+    phone.assert_running()
+    color = phone.color_at(128, 156)
+    if any(abs(a - b) > 30 for a, b in zip(color, _TEST_COLOR)):
+        raise SystemExit(f"The bot didn't get its picture, there is {color}")
+    phone.tap(932, 159, 3)
+    phone.picture("green_felt")
+    phone.tap(1110, 528)
+
+
 def main() -> None:
     apk, screenshots = sys.argv[1], Path(sys.argv[2])
     screenshots.mkdir(parents=True, exist_ok=True)
@@ -73,6 +139,9 @@ def main() -> None:
     adb("install", "-r", apk)
     # Android explains the full screen once, right above the name.
     shell("settings put secure immersive_mode_confirmations confirmed")
+    picture = screenshots / "test_picture.png"
+    _write_test_picture(picture)
+    adb("push", str(picture), "/sdcard/Pictures/test_picture.png")
     adb("logcat", "-c")
     try:
         phone.start(1)
@@ -96,6 +165,7 @@ def main() -> None:
         shell("input keyevent KEYCODE_BACK")
         time.sleep(1)
         phone.picture("menu_by_back")
+        change_design(phone)
         shell("input keyevent KEYCODE_BACK")
         shell("input keyevent KEYCODE_HOME")
         time.sleep(5)
@@ -117,7 +187,7 @@ def main() -> None:
 
         phone.tap(1134, 533)
         phone.picture("menu")
-        phone.tap(640, 391, 2)
+        phone.tap(640, 422, 2)
         phone.picture("farewell")
         time.sleep(6)
         phone.picture("closed")

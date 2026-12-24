@@ -73,6 +73,8 @@ SEAT_NAME_POS = {
 LAMP_OFFSET = (36, -36)
 DOUBLE_MARK_OFFSET = (-36, -36)
 SHOT_MARK_OFFSET = (-36, 36)
+# As far as the name of a bot at the side can reach without leaving the table
+SEAT_NAME_MAX_WIDTH = 176
 SEAT_HAND_CENTER = {LEFT: (170, 300), TOP: (TABLE_CENTER_X, 148), RIGHT: (830, 300)}
 
 # The slate on the right: current game, balances and the two buttons

@@ -12,12 +12,14 @@ from __future__ import annotations
 import math
 import threading
 import time
+from functools import partial
 from typing import TYPE_CHECKING, NamedTuple
 
 import pygame
 
 from system.gui import constants as c
-from system.gui.cards import draw_card_back, draw_card_face
+from system.gui.cards import card_size, draw_card_back, draw_card_face
+from system.gui.design_view import DesignView
 from system.gui.images import pencil, portrait, slate, suit_image, table_top
 from system.gui.painter import Painter, fit_text, text_width
 from system.gui.panels import Panels
@@ -25,6 +27,7 @@ from system.gui.widgets import Button, TextInput
 from system.translations import Phrase
 
 if TYPE_CHECKING:
+    from card_classes.Cards import Card
     from system.gui.state import PlayedCardEntry, TableState
 
 # How often per second the highlight of whose turn it is changes.
@@ -44,6 +47,7 @@ class HitTestTargets(NamedTuple):
     language_buttons: list[Button]
     edit_name_button: Button | None
     name_editor_buttons: list[Button]
+    design_buttons: list[Button]
 
 
 def _progress(start_time: float, duration: float) -> float:
@@ -83,6 +87,7 @@ class TableView:
         self.lock = lock
         self._text_input = TextInput(rect=pygame.Rect(0, 0, 1, 1))
         self._panels = Panels(self.paint, fonts, state, self._text_input)
+        self._design_view = DesignView(self.paint, fonts, state)
         self._card_rects: list[pygame.Rect] = []
         self._previous_round_button: Button | None = None
         self._menu_button: Button | None = None
@@ -103,11 +108,16 @@ class TableView:
             language_buttons=self._panels.language_buttons,
             edit_name_button=self._edit_name_button,
             name_editor_buttons=self._panels.name_editor_buttons,
+            design_buttons=self._design_view.buttons,
         )
 
     @property
     def text_input_value(self) -> str:
         return self._text_input.text.strip().capitalize()
+
+    @property
+    def text_input_as_written(self) -> str:
+        return self._text_input.text.strip()
 
     @property
     def text_input_rect(self) -> pygame.Rect:
@@ -134,12 +144,18 @@ class TableView:
         self._menu_button = None
         self._edit_name_button = None
         self._panels.reset()
+        self._design_view.reset()
         with self.lock:
             state = self.state
             if state.is_changing_screen:
                 # The last picture stays until there is a new one to show.
                 return
-            self.paint.background(table_top)
+            self.draw_bare_table()
+            if state.design_open:
+                self._design_view.draw(mouse_pos)
+                if state.name_editor_open:
+                    self._panels.draw_name_editor(mouse_pos)
+                return
 
             pending = state.pending
             if state.farewell is not None:
@@ -159,6 +175,9 @@ class TableView:
             if state.menu_open:
                 self._panels.draw_menu(mouse_pos)
 
+    def draw_bare_table(self) -> None:
+        self.paint.background(partial(table_top, self.state.design.table))
+
     def _draw_table(self, mouse_pos: tuple[int, int]) -> None:
         for seat in (c.LEFT, c.TOP, c.RIGHT):
             self._draw_bot_seat(seat)
@@ -171,6 +190,23 @@ class TableView:
         self._draw_shuffle()
         self._draw_dealing_card()
         self._draw_swap_animation()
+
+    def _draw_card_face(
+        self, rect: pygame.Rect, card: Card, dim: bool = False, angle: int = 0
+    ) -> None:
+        draw_card_face(
+            self.paint,
+            rect,
+            card,
+            self.fonts,
+            self.state.language,
+            dim=dim,
+            angle=angle,
+            card_set=self.state.design.card_set,
+        )
+
+    def _draw_card_back(self, center: tuple[float, float], angle: int = 0) -> None:
+        draw_card_back(self.paint, center, angle, self.state.design.card_back)
 
     # ------------------------------------------------------------------
     # seats
@@ -195,7 +231,7 @@ class TableView:
                 center[0] + c.SEAT_FAN_RADIUS[seat] * math.cos(angle),
                 center[1] + c.SEAT_FAN_RADIUS[seat] * math.sin(angle),
             )
-            draw_card_back(self.paint, position, angle=round(-direction - 90))
+            self._draw_card_back(position, angle=round(-direction - 90))
 
         name = self.state.seat_names[seat]
         radius = c.COASTER_RADIUS
@@ -205,13 +241,11 @@ class TableView:
         self.paint.circle(c.OAK_DARK, (center[0], center[1] + 2), radius + 2)
         self.paint.circle(c.CARD_FACE, center, radius)
         self.paint.circle(c.BAVARIAN_BLUE, center, radius - 3, width=2)
-        image = portrait(name, radius - 7)
-        if image is not None:
-            self.paint.image(image, center)
-        elif name:
-            self.paint.text(name[0], self.fonts.title, c.BAVARIAN_BLUE, center)
+        picture = self.state.design.bot_pictures[seat - 1]
+        self.paint.image(portrait(seat, picture, radius - 7), center)
 
         anchor = "midleft" if seat == c.TOP else "center"
+        name = fit_text(name, self.fonts.name, c.SEAT_NAME_MAX_WIDTH)
         self.paint.text(name, self.fonts.name, c.CHALK, c.SEAT_NAME_POS[seat], anchor)
         x, y = center
         self._draw_lamp(seat, (x + c.LAMP_OFFSET[0], y + c.LAMP_OFFSET[1]))
@@ -293,9 +327,7 @@ class TableView:
             elif legal_mask is not None and rect.collidepoint(mouse_pos):
                 draw_rect = rect.move(0, -c.HAND_HOVER_LIFT)
                 self.paint.rect(c.CHALK_YELLOW, draw_rect.inflate(8, 8), radius=11)
-            draw_card_face(
-                self.paint, draw_rect, card, self.fonts, self.state.language, dim=not legal
-            )
+            self._draw_card_face(draw_rect, card, dim=not legal)
 
         if legal_mask is not None:
             # Clicks are tested against the resting position: the cursor stays
@@ -324,14 +356,7 @@ class TableView:
         rect = self._center_card_rect(entry.seat)
         if center is not None:
             rect.center = (round(center[0]), round(center[1]))
-        draw_card_face(
-            self.paint,
-            rect,
-            entry.card,
-            self.fonts,
-            self.state.language,
-            angle=c.CENTER_CARD_TILT[entry.seat],
-        )
+        self._draw_card_face(rect, entry.card, angle=c.CENTER_CARD_TILT[entry.seat])
 
     def _draw_center(self) -> None:
         collect = self.state.trick_collect
@@ -368,14 +393,14 @@ class TableView:
         for index in range(8):
             offset = math.sin(elapsed * 9 + index / 8 * math.tau) * swing
             position = (c.CENTER[0] + offset, c.CENTER[1] + index * 2 - 8)
-            draw_card_back(self.paint, position, angle=round(offset / 4))
+            self._draw_card_back(position, angle=round(offset / 4))
 
     def _draw_dealing_card(self) -> None:
         dealing = self.state.dealing_card
         if dealing is None:
             return
         amount = _ease_out(_progress(dealing.start_time, dealing.duration))
-        draw_card_back(self.paint, _between(c.CENTER, self._deal_target(dealing.seat), amount))
+        self._draw_card_back(_between(c.CENTER, self._deal_target(dealing.seat), amount))
 
     def _draw_card_slide(self) -> None:
         slide = self.state.sliding_card
@@ -385,14 +410,7 @@ class TableView:
         rect = self._center_card_rect(slide.seat)
         center = _between(self._deal_target(slide.seat), rect.center, amount)
         rect.center = (round(center[0]), round(center[1]))
-        draw_card_face(
-            self.paint,
-            rect,
-            slide.card,
-            self.fonts,
-            self.state.language,
-            angle=c.CENTER_CARD_TILT[slide.seat],
-        )
+        self._draw_card_face(rect, slide.card, angle=c.CENTER_CARD_TILT[slide.seat])
 
     def _draw_swap_animation(self) -> None:
         swap = self.state.swap_animation
@@ -400,8 +418,8 @@ class TableView:
             return
         amount = _ease_out(_progress(swap.start_time, swap.duration))
         a, b = self._deal_target(swap.seat_a), self._deal_target(swap.seat_b)
-        draw_card_back(self.paint, _between(a, b, amount))
-        draw_card_back(self.paint, _between(b, a, amount))
+        self._draw_card_back(_between(a, b, amount))
+        self._draw_card_back(_between(b, a, amount))
 
     # ------------------------------------------------------------------
     # side slate
@@ -509,11 +527,10 @@ class TableView:
     # ------------------------------------------------------------------
     # layout helpers
     # ------------------------------------------------------------------
-    @staticmethod
-    def _hand_card_rects(amount: int) -> list[pygame.Rect]:
+    def _hand_card_rects(self, amount: int) -> list[pygame.Rect]:
         if amount == 0:
             return []
-        width, height = c.HAND_CARD_SIZE
+        width, height = card_size(self.state.design.card_set, c.HAND_CARD_SIZE)
         spacing = min(width + c.HAND_GAP, (c.HAND_MAX_WIDTH - width) // max(1, amount - 1))
         left = c.TABLE_CENTER_X - (spacing * (amount - 1) + width) // 2
         return [pygame.Rect(left + i * spacing, c.HAND_TOP, width, height) for i in range(amount)]
