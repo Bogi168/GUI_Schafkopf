@@ -1,10 +1,14 @@
-"""Signs the app that GitHub built, so that Android installs it.
+"""Signs the app that GitHub built, so that Android installs it, and adds the
+printed card sets before.
 
 Usage: python3 android/sign_apk.py schafkopf-unsigned.apk Schafkopf.apk
 
 Needs `pip install cryptography`, but no Android tools. An update has to be
 signed with the key of the installed app; with `--new-key` a missing key is
 made, which is only right for the very first app.
+
+The pictures of the card sets are the work of others. Everybody can download
+what GitHub builds for a public repository, so they are only added here.
 
 This is the APK Signature Scheme v2, which every Android since 7.0 checks:
 https://source.android.com/docs/security/features/apksigning/v2
@@ -14,9 +18,13 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import gzip
 import hashlib
+import io
 import os
 import struct
+import tarfile
+import zipfile
 from pathlib import Path
 
 from cryptography import x509
@@ -25,6 +33,10 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.x509.oid import NameOID
 
 KEY_FILE = Path(__file__).parent / "schafkopf-key.pem"
+_CARD_SETS = "system/gui/assets/card_sets"
+CARD_SETS = Path(__file__).parent.parent / _CARD_SETS
+# python-for-android packs the whole game into this file.
+_GAME = "assets/private.tar"
 
 _RSA_WITH_SHA256 = 0x0103
 _SCHEME_V2_ID = 0x7109871A
@@ -32,6 +44,50 @@ _MAGIC = b"APK Sig Block 42"
 _CHUNK = 1024 * 1024
 _END_OF_CENTRAL_DIRECTORY = b"PK\x05\x06"
 _END_SIZE = 22
+
+
+def _game_with(game: bytes, pictures: list[Path]) -> bytes:
+    file = io.BytesIO(gzip.decompress(game))
+    with tarfile.open(fileobj=file, mode="a", format=tarfile.USTAR_FORMAT) as archive:
+        if any(name.startswith(_CARD_SETS) for name in archive.getnames()):
+            raise ValueError("The app has card sets already")
+        directory = tarfile.TarInfo(_CARD_SETS)
+        directory.type = tarfile.DIRTYPE
+        archive.addfile(directory)
+        for picture in pictures:
+            content = picture.read_bytes()
+            entry = tarfile.TarInfo(f"{_CARD_SETS}/{picture.name}")
+            entry.size = len(content)
+            archive.addfile(entry, io.BytesIO(content))
+    return gzip.compress(file.getvalue(), mtime=0)
+
+
+def with_card_sets(apk: bytes, pictures: list[Path]) -> bytes:
+    """The unsigned app with these pictures of card sets."""
+
+    result = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(apk)) as old,
+        zipfile.ZipFile(result, "w") as new,
+    ):
+        for entry in old.infolist():
+            content = old.read(entry)
+            if entry.filename == _GAME:
+                content = _game_with(content, pictures)
+            copy = zipfile.ZipInfo(entry.filename, entry.date_time)
+            copy.compress_type = entry.compress_type
+            copy.external_attr = entry.external_attr
+            if entry.compress_type == zipfile.ZIP_STORED:
+                # Android reads these files directly, libraries as whole pages.
+                step = 16384 if entry.filename.endswith(".so") else 4
+                start = result.tell() + 30 + len(entry.filename.encode())
+                # An extra field of zeros, which has at least 4 bytes.
+                gap = -start % step
+                if 0 < gap < 4:
+                    gap += step
+                copy.extra = bytes(2) + struct.pack("<H", gap - 4) + bytes(gap - 4) if gap else b""
+            new.writestr(copy, content)
+    return result.getvalue()
 
 
 def _prefixed(*parts: bytes) -> bytes:
@@ -127,7 +183,12 @@ def main() -> None:
     key = serialization.load_pem_private_key(pem, password=None)
     certificate = x509.load_pem_x509_certificate(pem)
     assert isinstance(key, rsa.RSAPrivateKey)
-    args.signed.write_bytes(sign(args.unsigned.read_bytes(), key, certificate))
+    apk = args.unsigned.read_bytes()
+    pictures = sorted(CARD_SETS.glob("*.png"))
+    if pictures:
+        apk = with_card_sets(apk, pictures)
+    print("Card sets:", ", ".join(picture.stem for picture in pictures) or "none")
+    args.signed.write_bytes(sign(apk, key, certificate))
     print(f"{args.signed} is ready to be installed")
 
 

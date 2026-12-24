@@ -17,6 +17,8 @@ from pathlib import Path
 PACKAGE = "de.bogi.schafkopf"
 ACTIVITY = f"{PACKAGE}/org.kivy.android.PythonActivity"
 _TEST_COLOR = (255, 0, 255)
+# The workflow adds a card set of this colour to the app, see `sign_apk.py`.
+CARD_SET_COLOR = (0, 200, 255)
 
 
 def adb(*args: str, check: bool = True) -> bytes:
@@ -58,6 +60,11 @@ class Phone:
         column, row = round(width / 2 - 1280 + x * 2), round(height / 2 - 600 + y * 2)
         return tuple(screen[header + (row * width + column) * 4 :][:3])
 
+    def assert_color(self, x: float, y: float, expected: tuple[int, ...], what: str) -> None:
+        color = self.color_at(x, y)
+        if any(abs(a - b) > 30 for a, b in zip(color, expected)):
+            raise SystemExit(f"{what}: there is {color} instead of {expected}")
+
     def assert_running(self) -> None:
         if not shell(f"pidof {PACKAGE}").strip():
             raise SystemExit("The app is not running any more")
@@ -77,16 +84,15 @@ def play(phone: Phone) -> None:
         phone.assert_running()
 
 
-def _write_test_picture(path: Path) -> None:
-    """A square of a colour that is nowhere in the game."""
+def write_picture(path: Path, width: int, height: int, color: tuple[int, ...]) -> None:
+    """A picture of a single colour, without the need for a library."""
 
     def chunk(kind: bytes, content: bytes) -> bytes:
         checksum = struct.pack(">I", zlib.crc32(kind + content))
         return struct.pack(">I", len(content)) + kind + content + checksum
 
-    side = 200
-    header = struct.pack(">IIBBBBB", side, side, 8, 2, 0, 0, 0)
-    pixels = zlib.compress((b"\0" + bytes(_TEST_COLOR) * side) * side)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    pixels = zlib.compress((b"\0" + bytes(color) * width) * height)
     path.write_bytes(
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
@@ -124,11 +130,14 @@ def change_design(phone: Phone) -> None:
     time.sleep(8)
     phone.picture("picture_chosen")
     phone.assert_running()
-    color = phone.color_at(128, 156)
-    if any(abs(a - b) > 30 for a, b in zip(color, _TEST_COLOR)):
-        raise SystemExit(f"The bot didn't get its picture, there is {color}")
+    phone.assert_color(128, 156, _TEST_COLOR, "The picture of the bot")
     phone.tap(932, 159, 3)
     phone.picture("green_felt")
+    phone.assert_color(936, 416, CARD_SET_COLOR, "The added card set")
+    phone.tap(936, 416, 3)
+    phone.picture("card_set")
+    phone.assert_running()
+    phone.tap(754, 416, 3)
     phone.tap(1110, 528)
 
 
@@ -140,7 +149,7 @@ def main() -> None:
     # Android explains the full screen once, right above the name.
     shell("settings put secure immersive_mode_confirmations confirmed")
     picture = screenshots / "test_picture.png"
-    _write_test_picture(picture)
+    write_picture(picture, 200, 200, _TEST_COLOR)
     adb("push", str(picture), "/sdcard/Pictures/test_picture.png")
     adb("logcat", "-c")
     try:

@@ -1,7 +1,7 @@
-"""Cuts the cards out of the pictures in `card_set_images/` and sharpens them.
+"""Cuts the cards out of the pictures in `card_set_images/`.
 
-The pictures are small: enlarged to the size of a card in the hand they are
-blurry. Only needed when they change: `python3 tools/prepare_card_sets.py` from
+The pictures were enlarged by an AI, which got some of the letters in the
+corners wrong; those are replaced. Only needed when the pictures change: `python3 tools/prepare_card_sets.py` from
 the project root, with `pip install pillow numpy`. The results are written to
 `system/gui/assets/card_sets/`, one card next to the other as `card_sheets.py`
 expects them. Neither may be published, see there.
@@ -21,6 +21,12 @@ _RESULTS = _ROOT / "system" / "gui" / "assets" / "card_sets"
 
 # A card in the hand in pixels of the canvas; keep it equal to card_sheets.py.
 CARD_SIZE = (188, 332)
+# How far a letter reaches to both sides of the line it stands on, and where it
+# begins and ends below the upper line of the frame.
+_LETTER_REACH = 11
+_LETTER_TOP, _LETTER_BOTTOM = 10, 31
+# Up to this difference between red, green and blue a pixel is not a colour.
+_GREY = 60
 COLORS = ("eichel", "gruen", "herz", "schellen")
 TYPES = ("sau", "ten", "koenig", "ober", "unter", "nine", "eight", "seven")
 
@@ -33,6 +39,8 @@ class Source:
     first: tuple[float, float]
     step: tuple[float, float]
     size: tuple[int, int]
+    # The left and the upper line of the frame, on the card.
+    frame: tuple[int, int]
     columns: int
     colors: tuple[str, ...]
     types: tuple[str, ...]
@@ -47,19 +55,21 @@ class Source:
 
 SOURCES = {
     "old_bavarian": Source(
-        filename="schafkopf_standard_600x600@2x.jpg",
-        first=(13, 186),
-        step=(116.85, 208.8),
-        size=(115, 204),
+        filename="Gemini_Generated_Image_ea2122ae.jpeg",
+        first=(21.7, 317),
+        step=(199.45, 356.35),
+        size=(196, 348),
+        frame=(12, 10),
         columns=10,
         colors=("eichel", "schellen", "herz", "gruen"),
         types=("six", "seven", "eight", "nine", "ten", "unter", "ober", "koenig", "sau"),
     ),
     "tavern": Source(
-        filename="schako_cards_1280x800_v2-1110x694.jpg",
-        first=(154, 18),
-        step=(101.85, 166.65),
-        size=(90, 159),
+        filename="Gemini_Generated_Image_a3d3b3a2.jpeg",
+        first=(354.5, 42),
+        step=(234.64, 384),
+        size=(207, 366),
+        frame=(14, 14),
         columns=8,
         colors=COLORS,
         types=TYPES,
@@ -67,76 +77,71 @@ SOURCES = {
 }
 
 
-def _blur(values: np.ndarray, sigma: float) -> np.ndarray:
-    reach = int(3 * sigma + 1)
-    weights = np.exp(-(np.arange(-reach, reach + 1) ** 2) / (2 * sigma * sigma))
-    weights /= weights.sum()
-    for axis in (0, 1):
-        margins = [(reach, reach) if i == axis else (0, 0) for i in range(values.ndim)]
-        padded = np.pad(values, margins, mode="edge")
-        length = values.shape[axis]
-        values = sum(
-            weight * np.take(padded, np.arange(i, i + length), axis=axis)
-            for i, weight in enumerate(weights)
-        )
-    return values
+def letter_of(card: Image.Image, frame: tuple[int, int]) -> Image.Image:
+    """What is written in the upper left corner, as a mask: the ink is white."""
+
+    x, y = frame
+    box = (x - _LETTER_REACH, y + _LETTER_TOP, x + _LETTER_REACH + 1, y + _LETTER_BOTTOM)
+    corner = np.asarray(card.crop(box), dtype=float)
+    ink = np.clip((235 - corner.max(axis=2)) / 200, 0, 1) * 255
+    return Image.fromarray(ink.astype("uint8"))
 
 
-def _with_hard_edges(picture: np.ndarray, rounds: int = 8) -> np.ndarray:
-    """A coherence-enhancing shock filter (Weickert 2003): on both sides of an
-    edge the colours grow towards it, along the direction of the lines."""
+def with_letter(card: Image.Image, frame: tuple[int, int], letter: Image.Image) -> Image.Image:
+    """The card with this letter in all four corners."""
 
-    for _ in range(rounds):
-        grey = _blur(picture.mean(axis=2), 1.6)
-        dy, dx = np.gradient(grey)
-        xx, yy, xy = (_blur(product, 3) for product in (dx * dx, dy * dy, dx * dy))
-        angle = 0.5 * np.arctan2(2 * xy, xx - yy)
-        cos, sin = np.cos(angle), np.sin(angle)
-        dyy = np.gradient(dy, axis=0)
-        dxy, dxx = np.gradient(dx)
-        bend = cos * cos * dxx + 2 * cos * sin * dxy + sin * sin * dyy
-        growth = -np.tanh(bend / 0.6)[..., None]
-        right = np.roll(picture, -1, 1) - picture
-        left = picture - np.roll(picture, 1, 1)
-        below = np.roll(picture, -1, 0) - picture
-        above = picture - np.roll(picture, 1, 0)
-        brighter = np.sqrt(
-            np.minimum(left, 0) ** 2 + np.maximum(right, 0) ** 2
-            + np.minimum(above, 0) ** 2 + np.maximum(below, 0) ** 2
-        )
-        darker = np.sqrt(
-            np.maximum(left, 0) ** 2 + np.minimum(right, 0) ** 2
-            + np.maximum(above, 0) ** 2 + np.minimum(below, 0) ** 2
-        )
-        change = np.where(growth > 0, growth * brighter, growth * darker)
-        picture = np.clip(picture + 0.35 * change, 0, 255)
-    return picture
+    card = card.copy()
+    ink = np.asarray(letter, dtype=float)[..., None] / 255
+    top = frame[1] + _LETTER_TOP
+    for _ in range(2):
+        for line in (frame[0], card.width - 1 - frame[0]):
+            left = line - letter.width // 2
+            box = (left, top, left + letter.width, top + letter.height)
+            corner = np.asarray(card.crop(box), dtype=float)
+            # The old letter is grey, the drawing next to it is colourful.
+            corner[np.ptp(corner, axis=2) < _GREY] = 255
+            card.paste(Image.fromarray((corner * (1 - ink)).astype("uint8")), (left, top))
+        card = card.transpose(Image.Transpose.ROTATE_180)
+    return card
 
 
-def sharpened(card: Image.Image) -> Image.Image:
-    lanczos = Image.Resampling.LANCZOS
-    width, height = CARD_SIZE
-    # Hard edges alone look painted, a usual sharpening alone looks grainy.
-    grainy = card.resize(CARD_SIZE, lanczos).filter(ImageFilter.UnsharpMask(1.6, 110, 2))
-    large = np.asarray(card.resize((width * 2, height * 2), lanczos), dtype=float)
-    painted = 0.8 * _with_hard_edges(large) + 0.2 * large
-    painted = Image.fromarray(painted.astype("uint8")).resize(CARD_SIZE, lanczos)
-    painted = painted.filter(ImageFilter.UnsharpMask(1.2, 80, 2))
-    mixed = np.asarray(Image.blend(grainy, painted, 0.6), dtype=float)
+def finished(card: Image.Image) -> Image.Image:
+    card = card.resize(CARD_SIZE, Image.Resampling.LANCZOS)
+    card = card.filter(ImageFilter.UnsharpMask(0.8, 60, 2))
+    pixels = np.asarray(card, dtype=float)
     # The traces of the JPEG compression on the white paper.
-    paper = np.clip((mixed.min(axis=2, keepdims=True) - 225) / 20, 0, 1)
-    return Image.fromarray((mixed + (255 - mixed) * paper).astype("uint8"))
+    paper = np.clip((pixels.min(axis=2, keepdims=True) - 225) / 20, 0, 1)
+    return Image.fromarray((pixels + (255 - pixels) * paper).astype("uint8"))
 
 
 def main() -> None:
     _RESULTS.mkdir(parents=True, exist_ok=True)
-    width, height = CARD_SIZE
+    cards = {}
     for name, source in SOURCES.items():
         picture = Image.open(_SOURCES / source.filename).convert("RGB")
+        for color in COLORS:
+            for card_type in TYPES:
+                cards[name, color, card_type] = source.card(picture, color, card_type)
+
+    # All letters of the tavern deck are illegible or wrong, and the Sau of
+    # Gruen in the other deck has a K. The Herz cards have all letters intact.
+    good, bad = SOURCES["old_bavarian"].frame, SOURCES["tavern"].frame
+    for card_type in TYPES:
+        letter = letter_of(cards["old_bavarian", "herz", card_type], good)
+        if card_type == "sau":
+            key = ("old_bavarian", "gruen", "sau")
+            cards[key] = with_letter(cards[key], good, letter)
+        smaller = letter.resize((21, 19), Image.Resampling.LANCZOS)
+        for color in COLORS:
+            key = ("tavern", color, card_type)
+            cards[key] = with_letter(cards[key], bad, smaller)
+
+    width, height = CARD_SIZE
+    for name in SOURCES:
         sheet = Image.new("RGB", (width * len(TYPES), height * len(COLORS)))
         for row, color in enumerate(COLORS):
             for column, card_type in enumerate(TYPES):
-                card = sharpened(source.card(picture, color, card_type))
+                card = finished(cards[name, color, card_type])
                 sheet.paste(card, (column * width, row * height))
         sheet.save(_RESULTS / f"{name}.png", optimize=True)
         print(f"{name}.png is ready")

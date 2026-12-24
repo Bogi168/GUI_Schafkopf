@@ -1,5 +1,6 @@
 import io
 import os
+import tarfile
 import zipfile
 
 import pytest
@@ -43,6 +44,50 @@ def test_a_signed_app_is_still_a_whole_archive(apk, key_file):
         assert archive.namelist() == ["big"]
     # Aligned files have to stay where they are.
     assert signed.startswith(apk[:1_500_000])
+
+
+def _start_of(archive: zipfile.ZipFile, name: str) -> int:
+    """Where the content of a file begins."""
+
+    header = archive.getinfo(name).header_offset
+    archive.fp.seek(header + 26)
+    lengths = archive.fp.read(4)
+    return header + 30 + int.from_bytes(lengths[:2], "little") + int.from_bytes(
+        lengths[2:], "little"
+    )
+
+
+@pytest.mark.parametrize("length", range(1, 6))
+def test_the_card_sets_are_added_to_the_game(tmp_path, key_file, length):
+    game = io.BytesIO()
+    with tarfile.open(fileobj=game, mode="w:gz", format=tarfile.USTAR_FORMAT) as archive:
+        archive.addfile(tarfile.TarInfo("main.py"))
+    file = io.BytesIO()
+    with zipfile.ZipFile(file, "w") as archive:
+        archive.writestr("compressed", b"a" * 1000, zipfile.ZIP_DEFLATED)
+        archive.writestr("a" * length, b"a" * length)
+        archive.writestr("assets/private.tar", game.getvalue(), zipfile.ZIP_DEFLATED)
+        archive.writestr("resources.arsc", b"resources")
+        archive.writestr("lib/library.so", b"library")
+    picture = tmp_path / "tavern.png"
+    picture.write_bytes(b"cards")
+
+    apk = sign_apk.with_card_sets(file.getvalue(), [picture])
+
+    with zipfile.ZipFile(io.BytesIO(_sign(apk, key_file))) as archive:
+        assert archive.testzip() is None
+        assert archive.read("compressed") == b"a" * 1000
+        assert archive.read("resources.arsc") == b"resources"
+        assert archive.getinfo("compressed").compress_type == zipfile.ZIP_DEFLATED
+        # Android refuses an app whose resources don't lie at such a position.
+        assert _start_of(archive, "resources.arsc") % 4 == 0
+        assert _start_of(archive, "lib/library.so") % 16384 == 0
+        packed = archive.read("assets/private.tar")
+    with tarfile.open(fileobj=io.BytesIO(packed), mode="r:gz") as archive:
+        assert "main.py" in archive.getnames()
+        assert archive.extractfile("system/gui/assets/card_sets/tavern.png").read() == b"cards"
+    with pytest.raises(ValueError):
+        sign_apk.with_card_sets(apk, [picture])
 
 
 def test_an_app_is_not_signed_twice(apk, key_file):

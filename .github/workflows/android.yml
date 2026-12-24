@@ -77,6 +77,13 @@ jobs:
       - name: Sign the app with a throwaway key
         run: |
           pip install -q "cryptography>=42"
+          # The real card sets aren't here; one of a single colour has to do.
+          mkdir -p system/gui/assets/card_sets
+          python3 -c "
+          from pathlib import Path
+          from android.emulator_test import CARD_SET_COLOR, write_picture
+          path = Path('system/gui/assets/card_sets/old_bavarian.png')
+          write_picture(path, 8 * 188, 4 * 332, CARD_SET_COLOR)"
           tools=$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           for app in schafkopf schafkopf-test; do
             python3 android/sign_apk.py $app-unsigned.apk $app.apk --key throwaway.pem --new-key
