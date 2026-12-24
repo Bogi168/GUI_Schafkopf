@@ -195,17 +195,55 @@ def test_the_game_waits_while_another_app_is_in_front(renderer):
 
 
 @on_phone
-def test_few_pictures_are_drawn_while_nothing_moves(renderer, eichel_ober, monkeypatch):
+def test_a_picture_is_only_drawn_when_it_differs(
+    renderer, players, eichel_ober, monkeypatch
+):
     now = [1000.0]
     monkeypatch.setattr(renderer_module.time, "time", lambda: now[0])
-    assert renderer._frame_rate() == c.IDLE_FPS
+    state = renderer.state
+    nowhere = (-1, -1)
 
-    renderer.state.sliding_card = CardSlideAnimation(0, eichel_ober, now[0], 0.2)
-    assert renderer._frame_rate() == c.FPS
+    def is_outdated(pointer=nowhere):
+        return renderer._is_outdated(pointer)
 
-    # The next card may follow at once.
-    renderer.state.sliding_card = None
-    now[0] += 0.5
-    assert renderer._frame_rate() == c.FPS
-    now[0] += 5
-    assert renderer._frame_rate() == c.IDLE_FPS
+    assert is_outdated()
+    assert not is_outdated()
+
+    # Lists, sets and dicts are changed in place, and players know their money.
+    state.human_hand.append(eichel_ober)
+    assert is_outdated()
+    state.doubler_seats.add(1)
+    assert is_outdated()
+    state.game_choice_lamps[1] = "yes"
+    assert is_outdated()
+    players[2].money += 10
+    assert is_outdated()
+    assert is_outdated((300, 200))
+    assert is_outdated()
+    assert not is_outdated()
+
+    state.sliding_card = CardSlideAnimation(0, eichel_ober, now[0], 0.2)
+    assert is_outdated() and is_outdated()
+    state.sliding_card = None
+    assert is_outdated()
+    assert not is_outdated()
+
+    # Now and then anyway, in case Android lost the picture.
+    now[0] += 1
+    assert is_outdated()
+    assert not is_outdated()
+
+
+@on_phone
+def test_the_cursor_blinks_only_while_a_name_is_written(renderer, monkeypatch):
+    monkeypatch.setattr(renderer_module.time, "time", lambda: 1000.0)
+    ticks = [0]
+    monkeypatch.setattr(pygame.time, "get_ticks", lambda: ticks[0])
+    renderer._is_outdated((-1, -1))
+    ticks[0] = 600
+    assert not renderer._is_outdated((-1, -1))
+
+    renderer._keyboard_open = True
+    assert renderer._is_outdated((-1, -1))
+    ticks[0] = 1100
+    assert renderer._is_outdated((-1, -1))

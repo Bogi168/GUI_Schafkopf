@@ -132,6 +132,8 @@ Two implementations exist:
 - On a phone a tap counts when the finger lets go (`_CLICK_EVENT`), nothing is highlighted without a finger (`_pointer_position`), text comes from `TEXTINPUT` instead of `KEYDOWN`, and "Back" is `K_AC_BACK`. Texts say "tap" instead of "click".
 - On Android the canvas is a part of the window (`_open_android_window`), so `Painter.background` and `Painter.veil` cover the margins as well; don't fill the canvas directly.
 - `android/build_apk.sh` builds the app with python-for-android, normally on GitHub (`.github/workflows/android.yml`), which then plays a hand in an emulator with `android/emulator_test.py`. That script taps on fixed positions, so moving buttons in the phone layout means changing it. App and screenshots end up in the draft release `android-app`; `android/sign_apk.py` signs the app with `android/schafkopf-key.pem`, which is ignored by git and must never be committed or replaced.
+- A phone only draws a picture if it differs from the last one (`GUIRenderer._is_outdated`). It compares `TableState.snapshot()`, so whatever a picture depends on has to be in `TableState`, or an animation has to be listed in `is_animated`. While a picture is drawn the game thread waits for the lock, so slow pictures slow down the whole game; the app logs their duration (`adb logcat -s python`).
+- pygame has to be compiled with `-O3` (`android/recipes/pygame`): python-for-android doesn't optimise it by itself, and on ARM drawing then takes a hundred times longer. The emulator hides this, because its PC processor only gets three times slower.
 - The number of commits is the version of the app: Android refuses to install an older one over a newer one.
 
 ### Continuing a match after a restart

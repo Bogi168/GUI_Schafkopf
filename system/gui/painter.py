@@ -16,7 +16,9 @@ Point = tuple[float, float]
 
 @lru_cache(maxsize=512)
 def _render_text(font: pygame.font.Font, text: str, color: RGB) -> pygame.Surface:
-    return font.render(text, True, color).convert_alpha()
+    image = font.render(text, True, color).convert_alpha()
+    image.set_alpha(255, pygame.RLEACCEL)  # mostly transparent
+    return image
 
 
 @lru_cache(maxsize=64)

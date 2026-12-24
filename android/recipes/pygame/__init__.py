@@ -27,5 +27,11 @@ class PygameRecipe(Pygame2Recipe):
             modules.write_text(text.replace(_SURFACE, f"{_SURFACE} {_FORGOTTEN}"))
         super().prebuild_arch(arch)
 
+    def get_recipe_env(self, arch):
+        env = super().get_recipe_env(arch)
+        # Without this nothing is optimised, and a phone draws a hundred times slower.
+        env["CFLAGS"] += " -O3 -DNDEBUG"
+        return env
+
 
 recipe = PygameRecipe()

@@ -77,6 +77,18 @@ class PendingRequest:
     is_swap: bool = False
 
 
+def _frozen(value: Any) -> Any:
+    """A copy that doesn't change together with the value."""
+
+    if isinstance(value, list):
+        return tuple(value)
+    if isinstance(value, set):
+        return frozenset(value)
+    if isinstance(value, dict):
+        return tuple(value.items())
+    return value
+
+
 # What stays when a match is abandoned: the rest belongs to the hand.
 _KEPT_FOR_A_NEW_MATCH = ("language", "seat_names", "seat_players")
 
@@ -166,6 +178,13 @@ class TableState:
             or self.sliding_card is not None
             or self.trick_collect is not None
         )
+
+    def snapshot(self) -> tuple[Any, ...]:
+        """Everything a picture shows. Two equal snapshots look the same."""
+
+        values = tuple(_frozen(getattr(self, state_field.name)) for state_field in fields(self))
+        players = [player for player in self.seat_players if player is not None]
+        return values + tuple((player.player_name, player.money) for player in players)
 
     def clear_table(self) -> None:
         """Forgets everything about the abandoned match."""

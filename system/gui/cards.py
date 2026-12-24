@@ -12,7 +12,7 @@ import pygame
 
 from card_classes.Cards import Card, Color, Type
 from system.gui import constants as c
-from system.gui.images import suit_image
+from system.gui.images import quick_to_draw, suit_image
 from system.gui.painter import Painter
 from system.translations import Language, translate
 
@@ -89,7 +89,7 @@ def _face(
 
     if dim:
         surface.fill((138, 130, 124, 255), special_flags=pygame.BLEND_RGBA_MULT)
-    return pygame.transform.rotozoom(surface, angle, 1) if angle else surface
+    return quick_to_draw(pygame.transform.rotozoom(surface, angle, 1) if angle else surface)
 
 
 @lru_cache(maxsize=512)
@@ -118,7 +118,7 @@ def _back(size: tuple[int, int], angle: int) -> pygame.Surface:
             )
     surface.blit(pattern, inner)
     pygame.draw.rect(surface, c.CARD_EDGE, surface.get_rect(), S, border_radius=5 * S)
-    return pygame.transform.rotozoom(surface, angle, 1) if angle else surface
+    return quick_to_draw(pygame.transform.rotozoom(surface, angle, 1) if angle else surface)
 
 
 def draw_card_face(

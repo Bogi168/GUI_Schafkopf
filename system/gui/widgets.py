@@ -106,6 +106,10 @@ class TextInput:
             self._write(event.unicode)
         return False
 
+    @property
+    def is_cursor_visible(self) -> bool:
+        return (pygame.time.get_ticks() // 500) % 2 == 0
+
     def _write(self, text: str) -> None:
         if text and text.isprintable():
             self.text = (self.text + text)[: self.max_length]
@@ -114,6 +118,6 @@ class TextInput:
         center = self.rect.center
         width = paint.text(self.text, fonts.title, c.CHALK, center) if self.text else 0
         paint.lines(c.CHALK_DIM, [self.rect.bottomleft, self.rect.bottomright], 1.5)
-        if (pygame.time.get_ticks() // 500) % 2 == 0:
+        if self.is_cursor_visible:
             x = center[0] + width / 2 + 3
             paint.lines(c.CHALK_YELLOW, [(x, self.rect.top + 8), (x, self.rect.bottom - 8)], 2)

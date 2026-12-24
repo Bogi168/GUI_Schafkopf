@@ -79,8 +79,17 @@ _TRICK_WINNER_HIGHLIGHT = 1.0
 _TRICK_COLLECT_DURATION = 0.35
 
 
-# How long after an animation the next one may still belong to it.
-_ANIMATION_BREAK = 1.0
+# Android may drop a picture without telling, e.g. when the app comes back.
+_LONGEST_PICTURE = 1.0
+_SCREEN_IS_LOST = (
+    pygame.APP_DIDENTERFOREGROUND,
+    pygame.WINDOWEXPOSED,
+    pygame.WINDOWSIZECHANGED,
+    pygame.RENDER_TARGETS_RESET,
+    pygame.RENDER_DEVICE_RESET,
+)
+# So many pictures are averaged in the log of the Android app.
+_LOGGED_PICTURES = 200
 
 # A finger may slide to the right card before it lets go.
 _CLICK_EVENT = pygame.MOUSEBUTTONUP if c.IS_PHONE else pygame.MOUSEBUTTONDOWN
@@ -88,6 +97,25 @@ _NOWHERE = (-1, -1)
 # A canvas this much smaller than the screen is shown as it is, with margins,
 # since pixels that aren't scaled are the sharpest.
 _BIGGEST_MARGIN = 1.1
+
+
+class _PictureTimes:
+    """Writes to the log how long the pictures of the Android app take."""
+
+    def __init__(self) -> None:
+        self._times: list[float] = []
+
+    def __enter__(self) -> None:
+        self._start = time.perf_counter()
+
+    def __exit__(self, *_exception: object) -> None:
+        self._times.append(time.perf_counter() - self._start)
+        if len(self._times) < _LOGGED_PICTURES:
+            return
+        if c.IS_ANDROID:
+            average = sum(self._times) / len(self._times) * 1000
+            print(f"Pictures take {average:.1f} ms, at most {max(self._times) * 1000:.0f} ms")
+        self._times.clear()
 
 
 def _android_window_size(screen: tuple[int, int]) -> tuple[int, int]:
@@ -172,7 +200,10 @@ class GUIRenderer(Renderer):
         self._in_foreground = threading.Event()
         self._in_foreground.set()
         self._keyboard_open = False
-        self._last_animation = 0.0
+        # What the last picture on the screen of a phone showed, and when.
+        self._shown: tuple[Any, ...] | None = None
+        self._shown_at = 0.0
+        self._pictures = _PictureTimes()
 
         # When the window closes; set as soon as the farewell is shown.
         self._closing_time: float | None = None
@@ -205,6 +236,8 @@ class GUIRenderer(Renderer):
         running = True
         while running:
             for event in pygame.event.get():
+                if event.type in _SCREEN_IS_LOST:
+                    self._shown = None
                 if event.type == pygame.QUIT:
                     running = False
                 elif event.type == _CLICK_EVENT and event.button == 1:
@@ -224,11 +257,17 @@ class GUIRenderer(Renderer):
                         self._toggle_fullscreen()
                 elif event.type in (pygame.KEYDOWN, pygame.TEXTINPUT):
                     self._handle_key(event)
-            self.table_view.draw(self._pointer_position())
-            self._present()
-            if c.IS_PHONE:
+            pointer = self._pointer_position()
+            if not c.IS_PHONE:
+                self.table_view.draw(pointer)
+                self._present()
+            else:
+                if self._is_outdated(pointer):
+                    with self._pictures:
+                        self.table_view.draw(pointer)
+                        self._present()
                 self._show_or_hide_keyboard()
-            self.clock.tick(self._frame_rate())
+            self.clock.tick(c.FPS)
             with self.lock:
                 if self._closing_time is not None and time.time() >= self._closing_time:
                     running = False
@@ -243,13 +282,21 @@ class GUIRenderer(Renderer):
             return _NOWHERE
         return self._to_canvas(pygame.mouse.get_pos())
 
-    def _frame_rate(self) -> int:
-        now = time.time()
+    def _is_outdated(self, pointer: tuple[int, int]) -> bool:
+        """Whether a new picture would differ from the one on the screen. A
+        phone answers faster and saves its battery if it only draws then."""
+
+        look = self.table_view.text_input_look if self._keyboard_open else None
         with self.lock:
-            if self.state.is_animated or self.state.is_changing_screen:
-                self._last_animation = now
-        moved_lately = now - self._last_animation < _ANIMATION_BREAK
-        return c.FPS if moved_lately else c.IDLE_FPS
+            showing = (pointer, look, *self.state.snapshot())
+            is_animated = self.state.is_animated
+        now = time.time()
+        is_old = now - self._shown_at >= _LONGEST_PICTURE
+        if showing == self._shown and not is_animated and not is_old:
+            return False
+        self._shown = showing
+        self._shown_at = now
+        return True
 
     def _show_or_hide_keyboard(self) -> None:
         """The keyboard of the phone is there as long as a name is written."""

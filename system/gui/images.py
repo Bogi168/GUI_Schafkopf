@@ -27,6 +27,14 @@ _SUITS = {
 }
 
 
+def quick_to_draw(image: pygame.Surface) -> pygame.Surface:
+    """Compresses a finished image, so that drawing it skips what is
+    transparent and copies what is opaque instead of blending every pixel."""
+
+    image.set_alpha(255, pygame.RLEACCEL)
+    return image
+
+
 @lru_cache(maxsize=None)
 def _load(*path: str) -> pygame.Surface:
     return pygame.image.load(os.path.join(_ASSET_DIR, *path)).convert_alpha()
@@ -59,7 +67,7 @@ def portrait(name: str, radius: int) -> pygame.Surface | None:
     mask = pygame.Surface((diameter, diameter), pygame.SRCALPHA)
     pygame.draw.circle(mask, c.WHITE, (diameter // 2, diameter // 2), diameter // 2)
     image.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
-    return image
+    return quick_to_draw(image)
 
 
 @lru_cache(maxsize=1)
@@ -129,7 +137,7 @@ def slate(width: int, height: int) -> pygame.Surface:
     medium = pygame.transform.smoothscale(small, (inner.width // 6, inner.height // 6))
     surface.blit(pygame.transform.smoothscale(medium, inner.size), inner)
     pygame.draw.rect(surface, (24, 29, 30), inner, 2 * S, border_radius=3 * S)
-    return surface
+    return quick_to_draw(surface)
 
 
 @lru_cache(maxsize=8)

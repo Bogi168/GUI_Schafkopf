@@ -103,6 +103,10 @@ class TableView:
     def text_input_rect(self) -> pygame.Rect:
         return self._text_input.rect
 
+    @property
+    def text_input_look(self) -> tuple[str, bool]:
+        return (self._text_input.text, self._text_input.is_cursor_visible)
+
     def reset_text_input(self, text: str = "") -> None:
         self._text_input.text = text
 
@@ -162,10 +166,13 @@ class TableView:
     # seats
     # ------------------------------------------------------------------
     def _seat_highlight(self, seat: int) -> tuple[int, int, int] | None:
-        """Yellow for the trick winner, a pulsing chalk white for whose turn it is."""
+        """Yellow for the trick winner, chalk white for whose turn it is. It
+        pulses, except on a phone, which would have to draw all the time."""
 
         if self.state.trick_winner_seat == seat:
             return c.CHALK_YELLOW
+        if self.state.active_seat == seat and c.IS_PHONE:
+            return c.CHALK
         if self.state.active_seat == seat:
             level = 0.75 + 0.25 * math.sin(time.time() * 4.5)
             return tuple(int(channel * level) for channel in c.CHALK)
@@ -178,8 +185,8 @@ class TableView:
             direction = c.SEAT_FAN_DIRECTION[seat] + (index - (amount - 1) / 2) * c.FAN_STEP
             angle = math.radians(direction)
             position = (
-                center[0] + c.FAN_RADIUS * math.cos(angle),
-                center[1] + c.FAN_RADIUS * math.sin(angle),
+                center[0] + c.SEAT_FAN_RADIUS[seat] * math.cos(angle),
+                center[1] + c.SEAT_FAN_RADIUS[seat] * math.sin(angle),
             )
             draw_card_back(self.paint, position, angle=round(-direction - 90))
 

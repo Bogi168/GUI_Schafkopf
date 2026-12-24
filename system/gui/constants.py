@@ -23,8 +23,6 @@ IS_PHONE = IS_ANDROID or PHONE_VARIABLE in os.environ
 WINDOW_WIDTH = 1280
 WINDOW_HEIGHT = 600 if IS_PHONE else 800
 FPS = 60
-# Enough for a blinking cursor; a phone saves its battery while nothing moves.
-IDLE_FPS = 20 if IS_PHONE else FPS
 
 # The canvas is drawn at twice its logical size and scaled down to the
 # window, which smooths all edges and keeps large windows sharp.
@@ -63,7 +61,7 @@ CENTER_CARD_TILT = {BOTTOM: 2, LEFT: -3, TOP: -2, RIGHT: 4}
 COASTER_RADIUS = 50
 SEAT_AVATAR_POS = {LEFT: (92, 300), TOP: (TABLE_CENTER_X, 70), RIGHT: (908, 300)}
 SEAT_FAN_DIRECTION = {LEFT: 0, TOP: 90, RIGHT: 180}
-FAN_RADIUS = 78
+SEAT_FAN_RADIUS = {LEFT: 78, TOP: 78, RIGHT: 78}
 FAN_STEP = 12
 SEAT_NAME_POS = {
     BOTTOM: (30, 572),
@@ -113,16 +111,21 @@ if IS_PHONE:
     HAND_TOP = 426
     HAND_ILLEGAL_DROP = 8
     CENTER_CARD_OFFSETS = {
-        BOTTOM: (0, 52),
+        BOTTOM: (0, 48),
         LEFT: (-104, 0),
-        TOP: (0, -52),
+        TOP: (0, -48),
         RIGHT: (104, 0),
     }
-    # The bot at the top holds its cards to the side, out of the trick's way.
-    SEAT_AVATAR_POS = {LEFT: (92, 228), TOP: (438, 53), RIGHT: (908, 228)}
-    SEAT_FAN_DIRECTION = {LEFT: 0, TOP: 0, RIGHT: 180}
-    SEAT_NAME_POS = {BOTTOM: (30, 402), LEFT: (92, 300), TOP: (572, 53), RIGHT: (908, 300)}
-    SEAT_HAND_CENTER = {LEFT: (170, 228), TOP: (516, 53), RIGHT: (830, 228)}
+    SEAT_AVATAR_POS = {LEFT: (92, 228), TOP: (TABLE_CENTER_X, 52), RIGHT: (908, 228)}
+    # The bot at the top holds its cards closer, out of the trick's way.
+    SEAT_FAN_RADIUS = {LEFT: 78, TOP: 60, RIGHT: 78}
+    SEAT_NAME_POS = {
+        BOTTOM: (30, 402),
+        LEFT: (92, 300),
+        TOP: (TABLE_CENTER_X + 66, 34),
+        RIGHT: (908, 300),
+    }
+    SEAT_HAND_CENTER = {LEFT: (170, 228), TOP: (TABLE_CENTER_X, 112), RIGHT: (830, 228)}
 
     SLATE_RECT = pygame.Rect(1008, 20, 252, 560)
     PREVIOUS_ROUND_BUTTON_RECT = pygame.Rect(1032, 446, 204, 50)
