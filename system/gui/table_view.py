@@ -27,6 +27,9 @@ from system.translations import Phrase
 if TYPE_CHECKING:
     from system.gui.state import PlayedCardEntry, TableState
 
+# How often per second the highlight of whose turn it is changes.
+PULSE_STEPS = 20
+
 SETUP_SCREENS = ("continue_match", "player_name", "games", "prices")
 
 
@@ -45,6 +48,13 @@ class HitTestTargets(NamedTuple):
 
 def _progress(start_time: float, duration: float) -> float:
     return max(0.0, min(1.0, (time.time() - start_time) / duration))
+
+
+def pulse_step() -> int:
+    """Changes whenever the pulsing highlight does. That is often enough to
+    look smooth, and saves a phone from drawing all the time."""
+
+    return int(time.time() * PULSE_STEPS)
 
 
 def _ease_out(progress: float) -> float:
@@ -166,15 +176,12 @@ class TableView:
     # seats
     # ------------------------------------------------------------------
     def _seat_highlight(self, seat: int) -> tuple[int, int, int] | None:
-        """Yellow for the trick winner, chalk white for whose turn it is. It
-        pulses, except on a phone, which would have to draw all the time."""
+        """Yellow for the trick winner, a pulsing chalk white for whose turn it is."""
 
         if self.state.trick_winner_seat == seat:
             return c.CHALK_YELLOW
-        if self.state.active_seat == seat and c.IS_PHONE:
-            return c.CHALK
         if self.state.active_seat == seat:
-            level = 0.75 + 0.25 * math.sin(time.time() * 4.5)
+            level = 0.75 + 0.25 * math.sin(pulse_step() / PULSE_STEPS * 4.5)
             return tuple(int(channel * level) for channel in c.CHALK)
         return None
 

@@ -235,6 +235,23 @@ def test_a_picture_is_only_drawn_when_it_differs(
 
 
 @on_phone
+def test_whose_turn_it_is_pulses_without_drawing_all_the_time(renderer, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(renderer_module.time, "time", lambda: now[0])
+    renderer.state.active_seat = c.BOTTOM
+    pictures = 0
+    colors = set()
+    for step in range(60):
+        now[0] = 1000.0 + step / 60
+        if renderer._is_outdated((-1, -1)):
+            pictures += 1
+            colors.add(renderer.table_view._seat_highlight(c.BOTTOM))
+
+    assert 15 <= pictures <= 25
+    assert len(colors) > 8
+
+
+@on_phone
 def test_the_cursor_blinks_only_while_a_name_is_written(renderer, monkeypatch):
     monkeypatch.setattr(renderer_module.time, "time", lambda: 1000.0)
     ticks = [0]

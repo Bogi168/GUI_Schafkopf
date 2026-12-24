@@ -32,7 +32,7 @@ from system.gui.state import (
     TableState,
     TrickCollectAnimation,
 )
-from system.gui.table_view import SETUP_SCREENS, TableView
+from system.gui.table_view import SETUP_SCREENS, TableView, pulse_step
 from system.custom_exceptions import MatchAbandonedError
 from system.settings import load_language, save_language
 from system.text import (
@@ -288,7 +288,8 @@ class GUIRenderer(Renderer):
 
         look = self.table_view.text_input_look if self._keyboard_open else None
         with self.lock:
-            showing = (pointer, look, *self.state.snapshot())
+            pulse = None if self.state.active_seat is None else pulse_step()
+            showing = (pointer, look, pulse, *self.state.snapshot())
             is_animated = self.state.is_animated
         now = time.time()
         is_old = now - self._shown_at >= _LONGEST_PICTURE
