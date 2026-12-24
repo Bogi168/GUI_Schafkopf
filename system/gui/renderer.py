@@ -25,6 +25,7 @@ from system.Renderer import ColorChoiceKind, PlayAgainDecision, Renderer, YesNoK
 from system.gui import constants as c
 from system.gui.card_sheets import available_card_sets
 from system.gui.pictures import PictureError, PicturePicker, forget_picture, keep_picture
+from system.gui.sharp_window import SharpWindow, open_sharp_window
 from system.gui.state import (
     CardSlideAnimation,
     DealAnimation,
@@ -170,8 +171,15 @@ class GUIRenderer(Renderer):
 
     def __init__(self) -> None:
         pygame.init()
+        self._sharp_window: SharpWindow | None = None
         if c.IS_ANDROID:
             self._window, self.canvas = _open_android_window()
+        elif sharp := open_sharp_window(
+            "Schafkopf",
+            (c.WINDOW_WIDTH, c.WINDOW_HEIGHT),
+            (c.WINDOW_WIDTH * c.RENDER_SCALE, c.WINDOW_HEIGHT * c.RENDER_SCALE),
+        ):
+            self._sharp_window, self.canvas = sharp
         else:
             # The real OS window can be freely resized or made fullscreen; the
             # table is always drawn onto a fixed-size canvas and then
@@ -254,7 +262,9 @@ class GUIRenderer(Renderer):
             for event in pygame.event.get():
                 if event.type in _SCREEN_IS_LOST:
                     self._shown = None
-                if event.type == pygame.QUIT:
+                # Closing the sharp window isn't quitting for SDL: pygame's
+                # hidden one is still there.
+                if event.type in (pygame.QUIT, pygame.WINDOWCLOSE):
                     running = False
                 elif event.type == _CLICK_EVENT and event.button == 1:
                     self._handle_click(self._to_canvas(event.pos))
@@ -263,7 +273,7 @@ class GUIRenderer(Renderer):
                 elif event.type == pygame.APP_DIDENTERFOREGROUND:
                     self._in_foreground.set()
                 elif event.type == pygame.VIDEORESIZE and not (
-                    self._fullscreen or c.IS_ANDROID
+                    self._fullscreen or c.IS_ANDROID or self._sharp_window
                 ):
                     self._window = pygame.display.set_mode(
                         (event.w, event.h), pygame.RESIZABLE
@@ -298,6 +308,8 @@ class GUIRenderer(Renderer):
 
         if c.IS_PHONE and not pygame.mouse.get_pressed()[0]:
             return _NOWHERE
+        if self._sharp_window is not None:
+            return self._to_canvas(self._sharp_window.pointer)
         return self._to_canvas(pygame.mouse.get_pos())
 
     def _is_outdated(self, pointer: tuple[int, int]) -> bool:
@@ -360,7 +372,8 @@ class GUIRenderer(Renderer):
             pygame.display.flip()
             return
 
-        win_w, win_h = self._window.get_size()
+        sharp = self._sharp_window
+        win_w, win_h = self._window.get_size() if sharp is None else sharp.size
         scale = min(win_w / c.WINDOW_WIDTH, win_h / c.WINDOW_HEIGHT)
         draw_w = max(1, int(c.WINDOW_WIDTH * scale))
         draw_h = max(1, int(c.WINDOW_HEIGHT * scale))
@@ -368,6 +381,9 @@ class GUIRenderer(Renderer):
         self._canvas_scale = scale
         self._canvas_offset = offset
 
+        if sharp is not None:
+            sharp.present(self.canvas)
+            return
         self._window.fill(c.BLACK)
         self._window.blit(pygame.transform.smoothscale(self.canvas, (draw_w, draw_h)), offset)
         pygame.display.flip()
@@ -382,6 +398,9 @@ class GUIRenderer(Renderer):
         return (int(x), int(y))
 
     def _toggle_fullscreen(self) -> None:
+        if self._sharp_window is not None:
+            self._sharp_window.toggle_fullscreen()
+            return
         self._fullscreen = not self._fullscreen
         if self._fullscreen:
             self._windowed_size = self._window.get_size()

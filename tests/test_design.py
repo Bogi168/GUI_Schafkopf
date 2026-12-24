@@ -22,6 +22,7 @@ from system.gui.painter import Painter
 from system.gui.renderer import GUIRenderer
 from system.translations import Language
 
+_PRINTED = [card_set for card_set in CARD_SETS if card_sheets.is_printed(card_set)]
 _RED, _BLUE = (220, 20, 20), (20, 20, 220)
 
 
@@ -38,17 +39,15 @@ def sheets(tmp_path, monkeypatch):
     has a colour of its own."""
 
     monkeypatch.setattr(card_sheets, "_DIRECTORY", str(tmp_path))
+    width, height = card_sheets.SHEET_CARD_SIZE
     cards = Cards().deck
     colors = [(number * 7, 255 - number * 7, 90) for number in range(len(cards))]
-    images = {}
-    for name, sheet in card_sheets._SHEETS.items():
-        image = pygame.Surface((1300, 1100))
-        image.fill((255, 0, 255))
-        for card, color in zip(cards, colors):
-            image.fill(color, sheet.rect(card.card_color, card.card_type))
-        images[sheet.filename] = image
-        (tmp_path / sheet.filename).touch()
-    monkeypatch.setattr(card_sheets, "load_artwork", lambda _folder, file: images[file])
+    image = pygame.Surface((8 * width, 4 * height))
+    for card, color in zip(cards, colors):
+        image.fill(color, card_sheets.sheet_rect(card.card_color, card.card_type))
+    for name in _PRINTED:
+        (tmp_path / f"{name}.png").touch()
+    monkeypatch.setattr(card_sheets, "load_artwork", lambda _folder, _file: image)
     return list(zip(cards, colors))
 
 
@@ -130,7 +129,7 @@ def test_tables_and_backs_differ(renderer):
     assert len(samples) == len(TABLES)
 
 
-@pytest.mark.parametrize("card_set", card_sheets._SHEETS)
+@pytest.mark.parametrize("card_set", _PRINTED)
 def test_a_printed_deck_shows_the_right_cards(renderer, sheets, card_set):
     for card, color in sheets:
         surface = pygame.Surface((400, 500))
@@ -371,17 +370,26 @@ def test_an_unknown_design_leads_to_the_default(settings_file, design):
     assert settings.load_design() == Design()
 
 
+def test_a_card_in_the_hand_is_not_scaled():
+    """The pictures of the decks are only sharp at their own size."""
+
+    width, height = card_size(_PRINTED[0], c.HAND_CARD_SIZE)
+    size = (width * c.RENDER_SCALE, height * c.RENDER_SCALE)
+    assert size == card_sheets.SHEET_CARD_SIZE
+
+
 def test_the_real_decks_are_complete():
     """Only where their pictures are, see card_sheets.py."""
 
     pygame.display.set_mode((10, 10))
-    for name, sheet in card_sheets._SHEETS.items():
-        if not sheet.is_available:
+    for name in _PRINTED:
+        if name not in card_sheets.available_card_sets():
             pytest.skip(f"The picture of {name} is missing")
         for card in Cards().deck:
-            image = sheet.card(card.card_color, card.card_type)
-            assert image.get_size() == sheet.size
+            image = card_sheets.printed_card(name, card.card_color, card.card_type)
+            assert image.get_size() == card_sheets.SHEET_CARD_SIZE
         # The Herz Sau shows some red, the Grün Sau some green.
         for color, channel in ((Color.HERZ, 0), (Color.GRUEN, 1)):
-            average = pygame.transform.average_color(sheet.card(color, Type.SAU))
+            sau = card_sheets.printed_card(name, color, Type.SAU)
+            average = pygame.transform.average_color(sau)
             assert average[channel] == max(average[:3])

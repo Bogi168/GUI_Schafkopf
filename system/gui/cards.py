@@ -15,7 +15,7 @@ import pygame
 from card_classes.Cards import Card, Color, Type
 from system.design import DEFAULT_CARD_BACK, DEFAULT_CARD_SET
 from system.gui import constants as c
-from system.gui.card_sheets import card_sheet
+from system.gui.card_sheets import SHEET_CARD_SIZE, is_printed, printed_card
 from system.gui.images import quick_to_draw, suit_image
 from system.gui.painter import Painter
 from system.translations import Language, translate
@@ -100,10 +100,9 @@ def card_size(card_set: str, size: tuple[int, int]) -> tuple[int, int]:
     """The size of a card that is as high as `size`. Printed decks are narrower
     than the one the game draws."""
 
-    sheet = card_sheet(card_set)
-    if sheet is None:
+    if not is_printed(card_set):
         return size
-    return (round(size[1] * sheet.size[0] / sheet.size[1]), size[1])
+    return (round(size[1] * SHEET_CARD_SIZE[0] / SHEET_CARD_SIZE[1]), size[1])
 
 
 @lru_cache(maxsize=512)
@@ -112,10 +111,9 @@ def _printed_face(
 ) -> pygame.Surface:
     """A card cut out of the picture of its deck."""
 
-    sheet = card_sheet(card_set)
-    assert sheet is not None
     pixels = (size[0] * S, size[1] * S)
-    surface = pygame.transform.smoothscale(sheet.card(color, card_type), pixels).convert_alpha()
+    card = printed_card(card_set, color, card_type)
+    surface = pygame.transform.smoothscale(card, pixels).convert_alpha()
     paint = Painter(surface)
     full = pygame.Rect((0, 0), size)
     radius = max(3, round(size[1] * _PRINTED_CORNER))
@@ -225,7 +223,7 @@ def draw_card_face(
 ) -> None:
     """A card in the middle of `rect` and as high as it."""
 
-    if card_sheet(card_set) is None:
+    if not is_printed(card_set):
         name = translate(card.card_type.display_name, language)
         image = _face(card.card_color, card.card_type, name, rect.size, dim, angle, fonts)
     else:
